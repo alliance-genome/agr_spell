@@ -157,6 +157,7 @@ def load_config():
         cfg['mod'].setdefault('species', modconfig.DEFAULTS['mod']['species'])
     cfg['mod'].setdefault('badge', modconfig.DEFAULTS['mod']['badge'])     # builds made before mod.badge existed
     cfg['mod']['site_title'] = modconfig.site_title(cfg['mod'])
+    cfg['mod'] = modconfig.branding(cfg['mod'])
     return {**cfg, 'species': species}
 
 

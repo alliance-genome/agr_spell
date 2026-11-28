@@ -44,6 +44,9 @@ DEFAULTS = {
         'examples': ['ACT1', 'GAL1', 'HSP104', 'RPL3 RPL4A RPS2 RPS3', 'CDC28 CLN1 CLN2 CLB5 CLB6'],
         'listing_example': 'GAL1 GAL7 GAL10',
         'badge': 'beta',                # shown next to the logo; "" for none
+        'theme': 'alliance',            # Alliance of Genome Resources header and footer; "plain" for none
+        'logo': None,                   # the MOD's logo in the Alliance header (static path or URL); see branding()
+        'homepage': None,               # where the MOD's logo links to
     },
     'links': {
         'gene': 'https://www.yeastgenome.org/locus/{mod_id}',
@@ -111,6 +114,21 @@ def load(raw_dir, filename='mod.toml'):
     return cfg
 
 
+THEMES = ('alliance', 'plain')
+# The Alliance's hexagon logo and home page of each member MOD, for configs (and builds) that set neither.
+MOD_BRANDING = {
+    'SGD': ('/static/img/alliance_logo_sgd.png', 'https://www.yeastgenome.org'),
+    'WB': ('/static/img/alliance_logo_wormbase.png', 'https://wormbase.org'),
+}
+
+
+def branding(mod):
+    """mod with theme, logo and homepage filled in from MOD_BRANDING where the config sets none."""
+    logo, homepage = MOD_BRANDING.get(mod.get('id'), (None, None))
+    return {**mod, 'theme': mod.get('theme') or DEFAULTS['mod']['theme'],
+            'logo': mod.get('logo') or logo, 'homepage': mod.get('homepage') or homepage}
+
+
 def site_title(mod):
     """The site's name: mod.site_title, or "<name> SPELL" ("WormBase SPELL"; the ID if the name is long).
 
@@ -138,6 +156,8 @@ def validate(cfg):
             cfg['links']['keyword'].format(**{f: 'x' for f in KEYWORD_LINK_FIELDS})
         except (KeyError, IndexError) as err:
             raise ConfigError('links.keyword may only use {%s}: %s' % ('}, {'.join(KEYWORD_LINK_FIELDS), err))
+    if cfg['mod']['theme'] not in THEMES:
+        raise ConfigError('mod.theme must be one of %s' % ', '.join(THEMES))
     if not isinstance(cfg['mod']['badge'], str):
         raise ConfigError('mod.badge must be text ("" for no badge)')
     if not isinstance(cfg['mod']['examples'], list):

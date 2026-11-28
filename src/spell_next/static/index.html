@@ -4,9 +4,35 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>SPELL</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700&display=swap">
   <link rel="stylesheet" href="/static/style.css">
 </head>
-<body>
+<!-- theme-alliance: Alliance of Genome Resources header and footer, as on the Alliance BLAST pages.
+     app.js removes it for [mod] theme = "plain". -->
+<body class="theme-alliance">
+  <nav id="alliance-nav" class="agr" aria-label="Alliance of Genome Resources">
+    <div class="agr-wrap agr-nav-row">
+      <a class="agr-nav-brand" href="https://www.alliancegenome.org">Alliance of Genome Resources</a>
+      <span class="agr-nav-sep">/</span>
+      <span class="agr-nav-current">SPELL</span>
+      <a class="agr-nav-link" href="https://www.alliancegenome.org/contact-us">Contact Us</a>
+    </div>
+  </nav>
+  <div id="masthead" class="agr">
+    <div class="agr-wrap agr-masthead-row">
+      <a href="https://www.alliancegenome.org"><img class="agr-logo" src="/static/img/alliance_logo_agr.png"
+         alt="Alliance of Genome Resources" width="731" height="174"></a>
+      <a id="mod-logo-link" hidden><img id="mod-logo" class="mod-logo" alt="" width="163" height="182"></a>
+      <a class="agr-title" href="#/">SPELL</a>
+      <span class="agr-beta" hidden></span>
+      <div class="agr-dataversion" hidden>
+        <span class="agr-dv-value"></span>
+        <span class="agr-dv-label">Data version</span>
+      </div>
+    </div>
+  </div>
   <header class="top">
     <a class="brand" href="#/">SPELL</a>
     <span class="badge">beta</span>
@@ -18,6 +44,93 @@
     </form>
   </header>
   <main id="app" aria-live="polite"></main>
+  <section class="agr agr-colophon">
+    <div class="agr-wrap">
+      <h2 class="agr-colophon-h">If you use this service, please cite</h2>
+      <dl class="agr-cites">
+        <div class="agr-cite">
+          <dt>SPELL</dt>
+          <dd>
+            <p class="agr-cite-authors">Hibbs MA, Hess DC, Myers CL, Huttenhower C, Li K, Troyanskaya OG.</p>
+            <p class="agr-cite-title">Exploring the functional landscape of gene expression: directed search of
+              large microarray compendia.</p>
+            <p class="agr-cite-where"><i>Bioinformatics</i> 2007;23(20):2692–2699.</p>
+            <p class="agr-cite-ids"><a href="https://doi.org/10.1093/bioinformatics/btm403">doi:10.1093/bioinformatics/btm403</a>
+              · <a href="https://pubmed.ncbi.nlm.nih.gov/17724061/">PMID 17724061</a></p>
+          </dd>
+        </div>
+        <div class="agr-cite">
+          <dt>Data</dt>
+          <dd>
+            <p class="agr-cite-authors">Bult CJ, Sternberg PW.</p>
+            <p class="agr-cite-title">The Alliance of Genome Resources: transforming comparative genomics.</p>
+            <p class="agr-cite-where"><i>Mamm Genome</i> 2023;34(4):531–44.</p>
+            <p class="agr-cite-ids"><a href="https://doi.org/10.1007/s00335-023-10015-2">doi:10.1007/s00335-023-10015-2</a>
+              · <a href="https://pubmed.ncbi.nlm.nih.gov/37666946/">PMID 37666946</a></p>
+          </dd>
+        </div>
+      </dl>
+    </div>
+  </section>
+  <footer id="alliance-footer" class="agr">
+    <div class="agr-wrap agr-footer-row">
+      <a class="agr-footer-logo" href="https://www.alliancegenome.org"><img src="/static/img/alliance_logo_light.png"
+         alt="Alliance of Genome Resources" width="842" height="200"></a>
+      <nav class="agr-sitemap" aria-label="Alliance of Genome Resources site map">
+        <div class="agr-sitemap-group"><span class="agr-sitemap-h">Data and Tools</span><ul>
+          <li><a href="https://www.alliancegenome.org/downloads">Downloads</a></li>
+          <li><a href="https://www.alliancegenome.org/swagger-ui" target="_blank" rel="noopener">API</a></li>
+          <li><a href="https://www.alliancegenome.org/bluegenes/alliancemine" target="_blank" rel="noopener">AllianceMine</a></li>
+          <li><a href="https://www.alliancegenome.org/jbrowse2/" target="_blank" rel="noopener">JBrowse 2</a></li>
+          <li><a href="https://www.alliancegenome.org/disease-portal">Disease Portal</a></li>
+          <li><a href="https://www.alliancegenome.org/ontology/disease">Ontology Browser</a></li>
+          <li><a href="https://www.alliancegenome.org/agr_simplemine.cgi" target="_blank" rel="noopener">SimpleMine</a></li>
+          <li><a href="https://www.alliancegenome.org/submit-data">Submit Data</a></li>
+          <li><a href="https://www.alliancegenome.org/textpresso">Textpresso</a></li>
+          <li><a href="https://www.alliancegenome.org/blastservice">BLAST Service</a></li>
+          <li><a href="https://www.alliancegenome.org/prototypes">Tools</a></li>
+          <li><a href="https://www.alliancegenome.org/pavi" target="_blank" rel="noopener">Pavi</a></li>
+        </ul></div>
+        <div class="agr-sitemap-group"><span class="agr-sitemap-h">Members</span><ul>
+          <li><a href="https://www.alliancegenome.org/members/flybase">FlyBase</a></li>
+          <li><a href="https://www.alliancegenome.org/members/mgd">MGD</a></li>
+          <li><a href="https://www.alliancegenome.org/members/rgd">RGD</a></li>
+          <li><a href="https://www.alliancegenome.org/members/sgd">SGD</a></li>
+          <li><a href="https://www.alliancegenome.org/members/wormbase">WormBase</a></li>
+          <li><a href="https://www.alliancegenome.org/members/xenbase">Xenbase</a></li>
+          <li><a href="https://www.alliancegenome.org/members/zfin">ZFIN</a></li>
+          <li><a href="https://www.alliancegenome.org/members/goc">GOC</a></li>
+        </ul></div>
+        <div class="agr-sitemap-group"><span class="agr-sitemap-h">News</span><ul>
+          <li><a href="https://www.alliancegenome.org/news">News / Events</a></li>
+          <li><a href="https://www.alliancegenome.org/release-notes">Release Notes</a></li>
+          <li><a href="https://www.alliancegenome.org/event-calendar">Event Calendar</a></li>
+        </ul></div>
+        <div class="agr-sitemap-group"><span class="agr-sitemap-h">About</span><ul>
+          <li><a href="https://www.alliancegenome.org/about-us">About Us</a></li>
+          <li><a href="https://www.alliancegenome.org/funding">Funding</a></li>
+          <li><a href="https://www.alliancegenome.org/publications">Publications</a></li>
+          <li><a href="https://www.alliancegenome.org/organization-and-governance">Organization</a></li>
+          <li><a href="https://www.alliancegenome.org/privacy-warranty-licensing">Licensing, Privacy</a></li>
+        </ul></div>
+        <div class="agr-sitemap-group"><span class="agr-sitemap-h">Help</span><ul>
+          <li><a href="https://www.alliancegenome.org/faq">FAQ</a></li>
+          <li><a href="https://www.alliancegenome.org/glossary">Glossary</a></li>
+          <li><a href="https://www.alliancegenome.org/tutorials">Tutorials</a></li>
+          <li><a href="https://www.alliancegenome.org/help">User Docs</a></li>
+        </ul></div>
+        <div class="agr-sitemap-group"><span class="agr-sitemap-h">Community</span><ul>
+          <li><a href="https://community.alliancegenome.org/categories" target="_blank" rel="noopener">Alliance Users</a></li>
+          <li><a href="https://www.facebook.com/AllianceOfGenomeResources" target="_blank" rel="noopener">Facebook</a></li>
+          <li><a href="https://genomic.social/@AllianceGenome" target="_blank" rel="noopener">Mastodon</a></li>
+          <li><a href="https://bsky.app/profile/alliancegenome.bsky.social" target="_blank" rel="noopener">Bluesky</a></li>
+          <li><a href="https://github.com/alliance-genome" target="_blank" rel="noopener">Github</a></li>
+          <li><a href="https://www.alliancegenome.org/contact-us">Contact Us</a></li>
+          <li><a href="https://www.alliancegenome.org/cite-us">Cite Us</a></li>
+        </ul></div>
+      </nav>
+    </div>
+  </footer>
   <div id="tooltip" class="tooltip" hidden></div>
   <dialog id="profile" aria-labelledby="profile-title">
     <header>

@@ -1114,6 +1114,32 @@ document.getElementById('search-form').addEventListener('submit', (ev) => {
   const q = document.getElementById('search-input').value.trim();
   if (q) location.hash = `#/search/${encodeURIComponent(q)}`;
 });
+// Alliance theme: the MOD's logo, the site title, the badge and the data version (the build date) in the header.
+function showMasthead(title) {
+  document.body.classList.toggle('theme-alliance', (CONFIG.mod.theme || 'alliance') === 'alliance');
+  document.querySelector('.agr-title').textContent = title;
+  const beta = document.querySelector('.agr-beta');
+  beta.textContent = CONFIG.mod.badge || '';
+  beta.hidden = !CONFIG.mod.badge;
+  if (CONFIG.mod.logo) {
+    const link = document.getElementById('mod-logo-link');
+    const logo = document.getElementById('mod-logo');
+    logo.src = CONFIG.mod.logo;
+    logo.alt = MOD();
+    if (CONFIG.mod.homepage) {
+      link.href = CONFIG.mod.homepage;
+      link.target = '_blank';
+      link.rel = 'noopener';
+    }
+    link.hidden = false;
+  }
+  api('/api/info').then((i) => {
+    if (!i.built) return;
+    document.querySelector('.agr-dv-value').textContent = i.built.slice(0, 10);
+    document.querySelector('.agr-dataversion').hidden = false;
+  }).catch(() => {});
+}
+
 window.addEventListener('hashchange', route);
 
 (async () => {
@@ -1128,6 +1154,7 @@ window.addEventListener('hashchange', route);
   // "SGD SPELL": the MOD's name, then SPELL in the accent colour.
   document.querySelector('.brand').innerHTML = title.endsWith(' SPELL')
     ? `${esc(title.slice(0, -6))} <span>SPELL</span>` : esc(title);
+  showMasthead(title);
   const ex = CONFIG.mod.examples || [];
   if (ex.length) {
     document.getElementById('search-input').placeholder = `Gene name(s), e.g. ${ex[0]}${ex[3] ? ' or ' + ex[3] : ''}`;

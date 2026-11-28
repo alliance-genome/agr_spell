@@ -48,6 +48,7 @@ def test_config_reaches_the_front_end(client):
     assert cfg['links']['gene'] == 'https://example.org/gene/{mod_id}'
     assert cfg['mod']['badge'] == 'beta'                           # default; mod.toml can set "" for none
     assert cfg['mod']['site_title'] == 'TM SPELL'                  # derived: TM's config sets none
+    assert (cfg['mod']['theme'], cfg['mod']['logo']) == ('alliance', None)   # no Alliance logo for an unknown MOD
     assert sorted(cfg['species']) == ['Alpha worm', 'Beta worm']
 
 
@@ -55,6 +56,21 @@ def test_site_title():
     assert modconfig.site_title({'id': 'WB', 'name': 'WormBase', 'site_title': 'SPELL next'}) == 'WormBase SPELL'
     assert modconfig.site_title({'id': 'SGD', 'name': 'Saccharomyces Genome Database'}) == 'SGD SPELL'
     assert modconfig.site_title({'id': 'TM', 'name': 'Test MOD', 'site_title': 'My SPELL'}) == 'My SPELL'
+
+
+def test_alliance_branding():
+    sgd = modconfig.branding({'id': 'SGD'})
+    assert (sgd['theme'], sgd['logo'], sgd['homepage']) == (
+        'alliance', '/static/img/alliance_logo_sgd.png', 'https://www.yeastgenome.org')
+    own = modconfig.branding({'id': 'WB', 'theme': 'plain', 'logo': 'https://x.org/l.png'})
+    assert (own['theme'], own['logo'], own['homepage']) == ('plain', 'https://x.org/l.png', 'https://wormbase.org')
+    assert modconfig.branding({'id': 'TM'})['logo'] is None
+
+
+def test_theme_must_be_known(tmp_path):
+    (tmp_path / 'mod.toml').write_text('[mod]\ntheme = "dark"\n')
+    with pytest.raises(modconfig.ConfigError):
+        modconfig.load(str(tmp_path))
 
 
 def test_hits_stay_within_the_query_species(client):

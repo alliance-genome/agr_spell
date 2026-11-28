@@ -25,6 +25,7 @@
   }
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 body {
   margin: 0;
   background: var(--bg);
@@ -183,3 +184,83 @@ ol.conds { columns: 2 320px; font-size: 14px; }
   background: var(--text); color: var(--bg); font-size: 12px; padding: 4px 8px; border-radius: 4px;
 }
 .loading { color: var(--muted); padding: 24px 0; }
+
+/* Alliance of Genome Resources theme ([mod] theme = "alliance", the default): the header, citation block and
+   footer of the Alliance BLAST pages. With theme = "plain" these are hidden and the compact header is used. */
+body:not(.theme-alliance) .agr { display: none; }
+.theme-alliance {
+  --accent: #1b7fa6;
+  --accent-soft: #dcf0f8;
+  --agr-blue: #2598c5;
+  font-family: Lato, "Helvetica Neue", Helvetica, Arial, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .theme-alliance { --accent: #6cc3e6; --accent-soft: #18394a; }
+}
+.theme-alliance .top .brand, .theme-alliance .top .badge { display: none; }
+.theme-alliance .top .nav { font-size: 15px; }
+.agr-wrap { max-width: 1200px; margin: 0 auto; padding: 0 16px; }
+#alliance-nav { background: var(--agr-blue); color: #fff; font-size: 14px; }
+.agr-nav-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; padding: 9px 16px; }
+.agr-nav-brand, .agr-nav-link { color: inherit; white-space: nowrap; }
+.agr-nav-brand { font-weight: 700; }
+.agr-nav-sep { opacity: .5; }
+.agr-nav-current { font-weight: 700; }
+.agr-nav-link { margin-left: auto; }
+.agr-nav-brand:hover, .agr-nav-link:hover { color: inherit; text-decoration: underline; }
+#alliance-nav a:focus-visible, #alliance-footer a:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+/* Always light: the Alliance logo has black lettering. */
+#masthead { background: #fff; border-bottom: 1px solid var(--agr-blue); }
+.agr-masthead-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; padding: 20px 16px; }
+.agr-logo { display: block; height: 64px; width: auto; }
+.mod-logo { display: block; height: 72px; width: auto; }
+.agr-title { font-size: 26px; font-weight: 400; color: #212529; }
+.agr-title:hover { text-decoration: none; }
+.agr-beta {
+  align-self: flex-start; margin-top: 14px; padding: 1px 7px; border-radius: 9999px; background: #6c757d;
+  color: #fff; font-size: 11px; font-weight: 700; letter-spacing: .08em; line-height: 1.6; text-transform: uppercase;
+}
+.agr-dataversion { display: flex; flex-direction: column; align-items: flex-end; margin-left: auto; line-height: 1.1; }
+.agr-dv-value { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; color: #212529; }
+.agr-dv-label {
+  margin-top: 2px; font-size: 11px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase;
+  color: #6c757d;
+}
+@media (max-width: 700px) {
+  .agr-beta { align-self: center; margin-top: 0; }
+  .agr-logo { height: 44px; }
+  .mod-logo { height: 52px; }
+  .agr-title { font-size: 21px; }
+  .agr-dataversion { margin-left: 0; align-items: flex-start; }
+}
+.agr-colophon { margin-top: 48px; padding: 28px 0 32px; border-top: 1px solid var(--border); background: var(--surface); }
+.agr-colophon-h {
+  margin: 0 0 16px; font-size: 11px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase;
+  color: var(--muted);
+}
+.agr-cites { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 24px 44px; margin: 0; }
+.agr-cite dt {
+  margin-bottom: 5px; font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase;
+  color: var(--accent);
+}
+.agr-cite dd { margin: 0; }
+.agr-cite p { margin: 0 0 2px; font-size: 14px; line-height: 1.5; }
+.agr-cite-authors { color: var(--muted); }
+.agr-cite-title { font-weight: 700; }
+.agr-cite-where { color: var(--muted); }
+.agr-cite-ids { margin-top: 6px; font-size: 13px; }
+#alliance-footer { background: var(--agr-blue); color: #fff; font-size: 14px; line-height: 1.5; padding: 28px 0 32px; }
+.agr-footer-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 24px 32px; }
+.agr-footer-logo img { display: block; height: 50px; width: auto; }
+.agr-sitemap { flex: 1 1 520px; min-width: 0; columns: 150px 6; column-gap: 24px; }
+.agr-sitemap-group { break-inside: avoid; margin-bottom: 14px; }
+.agr-sitemap-h { display: block; font-weight: 700; }
+.agr-sitemap ul { margin: 0 0 0 16px; padding: 0; list-style: none; }
+.agr-sitemap a { color: inherit; }
+.agr-sitemap a:hover { color: inherit; text-decoration: underline; }
+/* Line the navigation and search bar up with the 1200px header and content, and keep the footer at the bottom
+   of short pages. */
+.theme-alliance .top { padding-left: max(16px, calc((100% - 1200px) / 2 + 16px));
+  padding-right: max(16px, calc((100% - 1200px) / 2 + 16px)); }
+.theme-alliance { min-height: 100vh; display: flex; flex-direction: column; }
+.theme-alliance main { flex: 1 0 auto; width: 100%; }
