@@ -46,7 +46,7 @@ def test_config_reaches_the_front_end(client):
     cfg = client.get('/api/config').json()
     assert cfg['mod']['id'] == 'TM' and cfg['mod']['examples'][0] == 'a-1'
     assert cfg['links']['gene'] == 'https://example.org/gene/{mod_id}'
-    assert cfg['mod']['badge'] == 'beta'                           # default; mod.toml can set "" for none
+    assert cfg['mod']['badge'] == ''                               # default: no badge; mod.toml can set one
     assert cfg['mod']['site_title'] == 'TM SPELL'                  # derived: TM's config sets none
     assert (cfg['mod']['theme'], cfg['mod']['logo']) == ('alliance', None)   # no Alliance logo for an unknown MOD
     assert sorted(cfg['species']) == ['Alpha worm', 'Beta worm']

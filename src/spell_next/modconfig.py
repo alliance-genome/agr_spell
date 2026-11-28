@@ -43,7 +43,7 @@ DEFAULTS = {
         'contact': 'sgd-helpdesk@lists.stanford.edu',
         'examples': ['ACT1', 'GAL1', 'HSP104', 'RPL3 RPL4A RPS2 RPS3', 'CDC28 CLN1 CLN2 CLB5 CLB6'],
         'listing_example': 'GAL1 GAL7 GAL10',
-        'badge': 'beta',                # shown next to the logo; "" for none
+        'badge': '',                    # shown next to the logo, e.g. "beta"; "" for none
         'theme': 'alliance',            # Alliance of Genome Resources header and footer; "plain" for none
         'logo': None,                   # the MOD's logo in the Alliance header (static path or URL); see branding()
         'homepage': None,               # where the MOD's logo links to
