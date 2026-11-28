@@ -233,6 +233,8 @@ body:not(.theme-alliance) .agr { display: none; }
   .agr-title { font-size: 21px; }
   .agr-dataversion { margin-left: 0; align-items: flex-start; }
 }
+/* Citation block ("If you use this service, please cite"): taken out of index.html until the paper on this
+   version is out; restore its markup from commit be5f041. */
 .agr-colophon { margin-top: 48px; padding: 28px 0 32px; border-top: 1px solid var(--border); background: var(--surface); }
 .agr-colophon-h {
   margin: 0 0 16px; font-size: 11px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase;
