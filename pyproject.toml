@@ -24,4 +24,4 @@ where = ["src"]
 testpaths = ["tests"]
 
 [tool.setuptools.package-data]
-spell_next = ["static/*"]
+spell_next = ["static/*", "static/img/*"]
