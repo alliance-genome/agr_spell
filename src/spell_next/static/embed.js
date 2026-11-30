@@ -11,14 +11,15 @@
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g,
     (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const label = (g) => g.standard || g.systematic;
-  const full = (hash) => `${location.origin}/${hash}`;
+  // The site's own address (it may sit under a path, e.g. /spell/SGD/) for links to the full results.
+  const full = (hash) => new URL(hash, new URL('./', location.href)).href;
   const fail = (msg) => { box.innerHTML = `<p class="notice">${esc(msg)}</p>`; };
 
   if (!gene) return fail('No gene given (use ?gene=NAME).');
   try {
-    const lookup = await (await fetch(`/api/genes/lookup?q=${encodeURIComponent(gene)}`)).json();
+    const lookup = await (await fetch(`api/genes/lookup?q=${encodeURIComponent(gene)}`)).json();
     if (!lookup.genes || lookup.genes.length !== 1) return fail(`Gene not found or ambiguous: ${gene}`);
-    const res = await fetch(`/api/genes/${lookup.genes[0].id}/coexpression?limit=${nGenes}` +
+    const res = await fetch(`api/genes/${lookup.genes[0].id}/coexpression?limit=${nGenes}` +
       `&datasets=${Math.max(1, nSets)}&via=embed`);
     if (!res.ok) return fail('Result not available.');
     const r = await res.json();

@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700&display=swap">
-  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="static/style.css">
 </head>
 <!-- theme-alliance: Alliance of Genome Resources header and footer, as on the Alliance BLAST pages.
      app.js removes it for [mod] theme = "plain". -->
@@ -22,7 +22,7 @@
   </nav>
   <div id="masthead" class="agr">
     <div class="agr-wrap agr-masthead-row">
-      <a href="https://www.alliancegenome.org"><img class="agr-logo" src="/static/img/alliance_logo_agr.png"
+      <a href="https://www.alliancegenome.org"><img class="agr-logo" src="static/img/alliance_logo_agr.png"
          alt="Alliance of Genome Resources" width="731" height="174"></a>
       <a id="mod-logo-link" hidden><img id="mod-logo" class="mod-logo" alt="" width="163" height="182"></a>
       <a class="agr-title" href="#/">SPELL</a>
@@ -46,7 +46,7 @@
   <main id="app" aria-live="polite"></main>
   <footer id="alliance-footer" class="agr">
     <div class="agr-wrap agr-footer-row">
-      <a class="agr-footer-logo" href="https://www.alliancegenome.org"><img src="/static/img/alliance_logo_light.png"
+      <a class="agr-footer-logo" href="https://www.alliancegenome.org"><img src="static/img/alliance_logo_light.png"
          alt="Alliance of Genome Resources" width="842" height="200"></a>
       <nav class="agr-sitemap" aria-label="Alliance of Genome Resources site map">
         <div class="agr-sitemap-group"><span class="agr-sitemap-h">Data and Tools</span><ul>
@@ -115,8 +115,8 @@
     <div class="profile-body"></div>
   </dialog>
   <!-- AG Grid ships in the Docker image (static/vendor); without it (local development) fall back to the CDN. -->
-  <script src="/static/vendor/ag-grid-community.min.js"
+  <script src="static/vendor/ag-grid-community.min.js"
           onerror="document.write('<script src=&quot;https://cdn.jsdelivr.net/npm/ag-grid-community@36.3.0/dist/ag-grid-community.min.js&quot;><\/script>')"></script>
-  <script src="/static/app.js"></script>
+  <script src="static/app.js"></script>
 </body>
 </html>

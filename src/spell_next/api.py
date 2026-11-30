@@ -58,6 +58,19 @@ async def lifespan(app):
 app = FastAPI(title='spell-next', lifespan=lifespan)
 
 
+@app.middleware('http')
+async def forwarded_prefix(request, call_next):
+    """Served under a path (www.alliancegenome.org/spell/SGD/), the proxy strips it and says so in
+    X-Forwarded-Prefix; the page uses relative URLs, and the API docs (/docs) use this for their links.
+    ASGI paths include root_path, so the prefix goes back in front of the path for routing to strip."""
+    prefix = request.headers.get('x-forwarded-prefix', '').rstrip('/')
+    if prefix.startswith('/'):
+        request.scope['root_path'] = prefix
+        request.scope['path'] = prefix + request.scope['path']
+        request.scope.pop('raw_path', None)
+    return await call_next(request)
+
+
 def db():
     con = sqlite3.connect('file:%s?mode=ro' % (DATA_DIR / 'spell.sqlite'), uri=True)
     con.row_factory = sqlite3.Row

@@ -118,8 +118,8 @@ def load(raw_dir, filename='mod.toml'):
 THEMES = ('alliance', 'plain')
 # The Alliance's hexagon logo and home page of each member MOD, for configs (and builds) that set neither.
 MOD_BRANDING = {
-    'SGD': ('/static/img/alliance_logo_sgd.png', 'https://www.yeastgenome.org'),
-    'WB': ('/static/img/alliance_logo_wormbase.png', 'https://wormbase.org'),
+    'SGD': ('static/img/alliance_logo_sgd.png', 'https://www.yeastgenome.org'),
+    'WB': ('static/img/alliance_logo_wormbase.png', 'https://wormbase.org'),
 }
 
 

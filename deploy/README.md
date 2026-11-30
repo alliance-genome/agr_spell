@@ -36,7 +36,19 @@ container by hostname (`deploy/nginx/spell.conf`). The apps keep `SPELL_BIND` at
 | `sgd-spell.` (e.g. `sgd-spell.alliancegenome.org`) | `spell-sgd` |
 | `wb-spell.` (e.g. `wb-spell.alliancegenome.org`) | `spell-wb` |
 
-Any other hostname gets a 404. A MOD whose app is not running gets a 502; the others are
+On a shared hostname each MOD also answers under a path, on any hostname:
+
+| Path | Container |
+| --- | --- |
+| `/spell/SGD/` (e.g. `www.alliancegenome.org/spell/SGD/`) | `spell-sgd` |
+| `/spell/WB/` | `spell-wb` |
+
+nginx strips the path before passing the request on and sends it as `X-Forwarded-Prefix`; the
+pages use relative URLs, so the same app works at both addresses. `/spell/SGD` (no trailing
+slash) redirects to `/spell/SGD/`. The load balancer for the shared hostname needs a rule
+sending `/spell/*` to port 80 of the instance, path unchanged.
+
+Any other hostname or path gets a 404. A MOD whose app is not running gets a 502; the others are
 unaffected, and nginx finds a recreated container again by itself (no restart needed after
 `./spellctl start`).
 
@@ -50,8 +62,8 @@ own health check path: `/health/sgd` and `/health/wb` (each returns that app's
 | Apply an edit to `nginx/spell.conf` (checks it first) | `./spellctl proxy reload` |
 | Follow the access log | `./spellctl proxy logs` |
 
-To add a MOD, add its container to `docker-compose.yml`, its hostname prefix to the `map` and
-a `/health/<mod>` location to `nginx/spell.conf`, then `./spellctl proxy reload`. The port
+To add a MOD, add its container to `docker-compose.yml`, its hostname prefix and path to the `map`s,
+a `= /spell/<MOD>` redirect and a `/health/<mod>` location to `nginx/spell.conf`, then `./spellctl proxy reload`. The port
 nginx listens on is `SPELL_PROXY_PORT` (default 80), bound to `SPELL_PROXY_BIND` (default
 all interfaces).
 

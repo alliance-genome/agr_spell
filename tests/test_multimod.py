@@ -61,7 +61,7 @@ def test_site_title():
 def test_alliance_branding():
     sgd = modconfig.branding({'id': 'SGD'})
     assert (sgd['theme'], sgd['logo'], sgd['homepage']) == (
-        'alliance', '/static/img/alliance_logo_sgd.png', 'https://www.yeastgenome.org')
+        'alliance', 'static/img/alliance_logo_sgd.png', 'https://www.yeastgenome.org')
     own = modconfig.branding({'id': 'WB', 'theme': 'plain', 'logo': 'https://x.org/l.png'})
     assert (own['theme'], own['logo'], own['homepage']) == ('plain', 'https://x.org/l.png', 'https://wormbase.org')
     assert modconfig.branding({'id': 'TM'})['logo'] is None

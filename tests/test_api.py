@@ -69,6 +69,19 @@ def test_front_end_is_served(client):
     assert client.get('/static/app.js').status_code == 200
 
 
+
+def test_served_under_a_path_prefix(client):
+    """Behind the proxy at /spell/SGD/ (prefix stripped, sent as X-Forwarded-Prefix) the page and the
+    API answer as at the root, the page only uses relative URLs, and the API docs link under the prefix."""
+    page = client.get('/', headers={'X-Forwarded-Prefix': '/spell/SGD'}).text
+    assert 'src="static/app.js"' in page and '"/static/' not in page and '"/api/' not in page
+    h = {'X-Forwarded-Prefix': '/spell/SGD'}
+    assert client.get('/api/info', headers=h).status_code == 200
+    assert client.get('/static/app.js', headers=h).status_code == 200
+    assert "'/spell/SGD/openapi.json'" in client.get('/docs', headers=h).text
+    assert "'/openapi.json'" in client.get('/docs').text
+
+
 def test_go_enrichment_of_ribosomal_genes(client):
     names = 'RPL3 RPL4A RPL5 RPL6A RPL7A RPS2 RPS3 RPS5 RPS6A RPS8A'
     ids = [g['id'] for g in client.get('/api/genes/lookup', params={'q': names}).json()['genes']]

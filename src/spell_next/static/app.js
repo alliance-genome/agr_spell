@@ -167,13 +167,13 @@ const resultFilter = (r) => ({ tags: r.tags || [], assay: r.assay || '', find: r
 
 let datasetCache = null;
 async function allDatasets() {
-  if (!datasetCache) datasetCache = await api('/api/datasets');
+  if (!datasetCache) datasetCache = await api('api/datasets');
   return datasetCache;
 }
 
 let assayCache = null;
 async function allAssays() {
-  if (!assayCache) assayCache = await api('/api/assays');
+  if (!assayCache) assayCache = await api('api/assays');
   return assayCache;
 }
 
@@ -187,7 +187,7 @@ function assaySelect(id, assays, current) {
 
 let tagCache = null;
 async function allTags() {
-  if (!tagCache) tagCache = await api('/api/tags');
+  if (!tagCache) tagCache = await api('api/tags');
   return tagCache;
 }
 
@@ -306,7 +306,7 @@ function showHome() {
       Browse or filter all datasets by topic on the <a href="#/datasets">Datasets</a> page.</p>
     <p class="sub">Rebuilt from the original SPELL. Scores use corrected correlation arithmetic, so they can
       differ slightly from the original SPELL site.</p>`;
-  api('/api/info').then((i) => {
+  api('api/info').then((i) => {
     const box = document.getElementById('home-counts');
     if (!box || !i.datasets) return;
     const n = (x) => Number(x || 0).toLocaleString();
@@ -322,14 +322,14 @@ async function showSearch(query, filter = NO_FILTER) {
   let result;
   try {
     const names = query.split(/[\s,;]+/).filter(Boolean);
-    const lookup = await api(`/api/genes/lookup?q=${encodeURIComponent(names.join(' '))}`);
+    const lookup = await api(`api/genes/lookup?q=${encodeURIComponent(names.join(' '))}`);
     if (isFiltered(filter)) {
       let ids = null;
       if (filter.find) {
         ids = (await allDatasets()).filter((d) => datasetMatches(d, filter.find)).map((d) => d.id);
         if (!ids.length) throw new Error(`No dataset matches “${filter.find}”`);
       }
-      result = await api('/api/search', {
+      result = await api('api/search', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ genes: names, limit: 100, datasets: 100, tags: filter.tags,
@@ -337,11 +337,11 @@ async function showSearch(query, filter = NO_FILTER) {
       });
       result.find = filter.find;
     } else if (lookup.genes.length === 1) {
-      result = await api(`/api/genes/${lookup.genes[0].id}/coexpression?limit=100&datasets=100`);
+      result = await api(`api/genes/${lookup.genes[0].id}/coexpression?limit=100&datasets=100`);
       result.unknown = lookup.unknown;
       result.ambiguous = lookup.ambiguous;
     } else {
-      result = await api('/api/search', {
+      result = await api('api/search', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ genes: names, limit: 100, datasets: 100 }),
@@ -533,7 +533,7 @@ async function showEnrichment(geneIds, aspect, queryGenes) {
   box.innerHTML = '<p class="loading">Calculating enrichment…</p>';
   let e;
   try {
-    e = await api('/api/go-enrichment', {
+    e = await api('api/go-enrichment', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ gene_ids: geneIds, aspect, max_results: 100 }),
@@ -588,7 +588,7 @@ async function drawHeatmap(box, dataset, genes, nQuery) {
   box.appendChild(card);
   let data;
   try {
-    data = await api(`/api/datasets/${dataset.id}/expression?genes=${genes.map((g) => g.id).join(',')}`);
+    data = await api(`api/datasets/${dataset.id}/expression?genes=${genes.map((g) => g.id).join(',')}`);
   } catch (err) {
     card.insertAdjacentHTML('beforeend', `<p class="notice">${esc(err.message)}</p>`);
     return;
@@ -656,7 +656,7 @@ async function openProfile(dataset, gene) {
   if (!dialog.open) dialog.showModal();
   let data;
   try {
-    data = await api(`/api/datasets/${dataset.id}/expression?genes=${gene.id}&raw=true`);
+    data = await api(`api/datasets/${dataset.id}/expression?genes=${gene.id}&raw=true`);
   } catch (err) {
     body.innerHTML = `<p class="notice">${esc(err.message)}</p>`;
     return;
@@ -742,7 +742,7 @@ async function showListing(query, filter = NO_FILTER) {
   let r;
   try {
     const qs = `genes=${encodeURIComponent(query)}${filterQs({ ...filter, find: '' }, '&')}`;
-    r = await api(`/api/expression-listing?${qs}`);
+    r = await api(`api/expression-listing?${qs}`);
   } catch (err) {
     app.innerHTML = `<p class="notice">${esc(err.message)}${isFiltered(filter) ?
       `. <a href="${listingHash(query)}">List all datasets</a>` : ''}</p>`;
@@ -801,7 +801,7 @@ async function showListing(query, filter = NO_FILTER) {
 
 async function showHelp() {
   app.innerHTML = '<p class="loading">Loading…</p>';
-  const i = await api('/api/info').catch(() => ({}));
+  const i = await api('api/info').catch(() => ({}));
   app.innerHTML = `<article class="doc">
     <h1>Help</h1>
     <h2>Searching</h2>
@@ -856,7 +856,7 @@ async function showHelp() {
       the whole expression matrix as searched (after any log transform) as a tab-separated file.</p>
     <h2>Embedding results on other sites</h2>
     <p>Other pages can show a compact result in an iframe:
-      <code>&lt;iframe src="${esc(location.origin)}/embed?gene=${esc(encodeURIComponent((CONFIG.mod.examples[0] || '').split(' ')[0]))}&amp;genes=10&amp;sets=5"&gt;&lt;/iframe&gt;</code>
+      <code>&lt;iframe src="${esc(new URL('embed', location.href).href)}?gene=${esc(encodeURIComponent((CONFIG.mod.examples[0] || '').split(' ')[0]))}&amp;genes=10&amp;sets=5"&gt;&lt;/iframe&gt;</code>
       (<code>genes</code>: co-expressed genes shown, <code>sets</code>: datasets shown).</p>
     <h2>Usage logging</h2>
     <p>Searches are logged by month (date, time, search type, query genes and tags) to report usage. No IP
@@ -881,7 +881,7 @@ const megabytes = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.max(
 
 async function showAbout() {
   app.innerHTML = '<p class="loading">Loading…</p>';
-  const i = await api('/api/info').catch(() => ({ versions: {} }));
+  const i = await api('api/info').catch(() => ({ versions: {} }));
   const v = i.versions || {};
   const archives = i.data_archives || [];
   const titleSearch = 'https://pubmed.ncbi.nlm.nih.gov/?term=' + encodeURIComponent(
@@ -913,14 +913,14 @@ async function showAbout() {
       loaded (PCL format) with a table of dataset details (datasets.tsv). Updated with every data
       release${i.built ? `; this one was built ${esc(i.built.slice(0, 10))}` : ''}.</p>
     <ul>${archives.map((a) => `
-      <li><a href="/api/downloads/data/${encodeURIComponent(a.file)}" download>All ${esc(a.label)} data</a>
+      <li><a href="api/downloads/data/${encodeURIComponent(a.file)}" download>All ${esc(a.label)} data</a>
         (${esc(a.datasets)} datasets, ${esc(megabytes(a.bytes))})</li>`).join('')}
     </ul>` : ''}
     ${i.precomputed ? `<p>Precomputed single-gene results for every gene, as gzipped tab-separated files:</p>
     <ul>
-      <li><a href="/api/downloads/coexpression_genes.tsv.gz" download>Top 100 co-expressed genes</a> of each gene
+      <li><a href="api/downloads/coexpression_genes.tsv.gz" download>Top 100 co-expressed genes</a> of each gene
         (query, rank, co-expressed gene, score)</li>
-      <li><a href="/api/downloads/coexpression_datasets.tsv.gz" download>Top 100 most informative datasets</a>
+      <li><a href="api/downloads/coexpression_datasets.tsv.gz" download>Top 100 most informative datasets</a>
         for each gene (query, rank, dataset, weight in percent)</li>
     </ul>` : ''}
     ${i.precomputed || archives.length ? `<p class="sub">Each dataset's expression data can be downloaded from its
@@ -937,7 +937,7 @@ async function showDatasets(filter = NO_FILTER) {
   app.innerHTML = '<p class="loading">Loading datasets…</p>';
   let datasets, tags, assays;
   try {
-    [datasets, tags, assays] = await Promise.all([api('/api/datasets'), allTags(), allAssays()]);
+    [datasets, tags, assays] = await Promise.all([api('api/datasets'), allTags(), allAssays()]);
   } catch (err) {
     app.innerHTML = `<p class="notice">${esc(err.message)}</p>`;
     return;
@@ -1039,7 +1039,7 @@ async function showDataset(id) {
   app.innerHTML = '<p class="loading">Loading dataset…</p>';
   let d;
   try {
-    d = await api(`/api/datasets/${id}`);
+    d = await api(`api/datasets/${id}`);
   } catch (err) {
     app.innerHTML = `<p class="notice">${esc(err.message)}</p>`;
     return;
@@ -1072,7 +1072,7 @@ async function showDataset(id) {
       <dt>Tags</dt><dd id="ds-tag-list">${(d.tags || '').split('|').filter(Boolean).map((t) =>
         `<a href="#/datasets?tags=${encodeURIComponent(t)}">${esc(t)}</a>`).join(', ') || '—'}</dd>
       <dt>File</dt><dd>${esc(d.filename)}</dd>
-      ${display ? '' : `<dt>Download</dt><dd><a href="/api/datasets/${d.id}/download" download>Expression data as
+      ${display ? '' : `<dt>Download</dt><dd><a href="api/datasets/${d.id}/download" download>Expression data as
         searched (tab-separated)</a></dd>`}
     </dl>
     ${d.qc ? qcSection(d.qc) : ''}
@@ -1133,7 +1133,7 @@ function showMasthead(title) {
     }
     link.hidden = false;
   }
-  api('/api/info').then((i) => {
+  api('api/info').then((i) => {
     if (!i.built) return;
     document.querySelector('.agr-dv-value').textContent = i.built.slice(0, 10);
     document.querySelector('.agr-dataversion').hidden = false;
@@ -1144,7 +1144,7 @@ window.addEventListener('hashchange', route);
 
 (async () => {
   try {
-    CONFIG = await api('/api/config');
+    CONFIG = await api('api/config');
   } catch (err) { /* keep defaults; pages still work without branding */ }
   const badge = document.querySelector('.badge');
   badge.textContent = CONFIG.mod.badge || '';
