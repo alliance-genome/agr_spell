@@ -34,6 +34,7 @@ obo = "meta/gene_ontology.obo"
 gaf = ["meta/gene_association.wb"]
 
 [build]
-# About 300,000 genes over 9 species: too many for a genes x genes precompute in memory, so
-# single-gene searches run live like multi-gene searches.
+# The precompute builds one genes x genes matrix over all species (~200,000 genes with data), too big
+# for memory, so single-gene searches run live like multi-gene searches. Results stay within a
+# species, so a per-species precompute would fit (largest: C. elegans, ~32,000 genes); not built yet.
 precompute = false

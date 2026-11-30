@@ -70,7 +70,8 @@ DEFAULTS = {
     'updates': {},                      # {raw-relative path: download URL}, fetched by `spell update-refs`
     'build': {
         # Precompute every gene's single-gene result (instant answers). Needs memory for a genes x genes
-        # matrix, so very large MODs (e.g. WormBase's 300,000 genes) turn it off and search live instead.
+        # matrix over all species' genes, so very large MODs (e.g. WormBase, ~200,000 genes with data)
+        # turn it off and search live instead.
         'precompute': True,
         # Offer every searched dataset's expression file for download as one .tar.gz per assay (microarrays
         # split by the dataset table's channels column), written with each build.
