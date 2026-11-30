@@ -55,6 +55,37 @@ a `/health/<mod>` location to `nginx/spell.conf`, then `./spellctl proxy reload`
 nginx listens on is `SPELL_PROXY_PORT` (default 80), bound to `SPELL_PROXY_BIND` (default
 all interfaces).
 
+### Alliance hosting (sgd-spell, wb-spell)
+
+**https://sgd-spell.alliancegenome.org/** and **https://wb-spell.alliancegenome.org/** sit behind
+CloudFront so the Alliance bot-control firewall (AWS WAF `alliance-bot-control`, the same one
+that protects www.alliancegenome.org) screens every request. All of it is in the Alliance AWS
+account (us-east-1):
+
+| Piece | Setting |
+| --- | --- |
+| DNS | `sgd-spell` and `wb-spell` A/AAAA alias → CloudFront distribution `E3JWN5NTJ6XBX5`, in both the public and the private (VPC) `alliancegenome.org` zones |
+| CloudFront | aliases for both hostnames, certificate `*.alliancegenome.org`, WAF `alliance-bot-control`, caching disabled (`Managed-CachingDisabled`), every header including Host passed on (`Managed-AllViewer`), HTTP redirects to HTTPS |
+| Origin | `spell-origin.alliancegenome.org` (alias → load balancer `agr-services`), HTTPS only. CloudFront adds a secret header to every request; its name and value are in the distribution's origin settings and nowhere else |
+| Routing | `agr-services` HTTPS listener: rule 300 (`sgd-spell`) → target group `spell-sgd`, rule 301 (`wb-spell`) → `spell-wb`; both forward only when the secret header matches. Rule 302 answers 403 for either hostname without it, so nobody can skip the firewall by going to the load balancer directly |
+| Instance | target groups use instance port 80 (nginx `proxy`) with health check paths `/health/sgd` and `/health/wb` |
+
+Requests through CloudFront time out after 60 seconds, the same as the load balancer's idle
+timeout, so a search or GO enrichment that takes longer fails with a 504.
+
+The firewall may answer a CAPTCHA or a 403 instead of passing a request on, for example to a
+client that sends no User-Agent or that sends more than 2,000 requests in 5 minutes. Scripts
+that call the API should send a descriptive User-Agent and keep their rate modest. Blocked
+requests are logged in the CloudWatch log group `aws-waf-logs-alliance-bot-control`.
+
+To put another MOD here (`<mod>-spell.alliancegenome.org`):
+
+1. Add the hostname to the CloudFront distribution's aliases.
+2. Add a listener rule like 300: the host plus the secret header condition (copy it from rule
+   300), forwarding to the MOD's target group.
+3. Add the hostname to rule 302's host list.
+4. Point the DNS name at the distribution (A and AAAA alias) in both zones.
+
 Without a load balancer, ports stay on localhost. With the instance's SSH key:
 
 ```bash
