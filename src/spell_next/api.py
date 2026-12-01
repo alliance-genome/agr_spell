@@ -67,7 +67,8 @@ async def forwarded_prefix(request, call_next):
     if prefix.startswith('/'):
         request.scope['root_path'] = prefix
         request.scope['path'] = prefix + request.scope['path']
-        request.scope.pop('raw_path', None)
+        if request.scope.get('raw_path') is not None:       # uvicorn's access log reads it
+            request.scope['raw_path'] = prefix.encode() + request.scope['raw_path']
     return await call_next(request)
 
 
