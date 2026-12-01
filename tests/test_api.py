@@ -1,5 +1,6 @@
 """API tests against a real build in data/build (skipped when it is absent)."""
 import os
+import time
 from pathlib import Path
 
 import pytest
@@ -51,6 +52,24 @@ def test_live_multi_gene_search(client):
     assert sum(d['weight'] for d in body['datasets']) <= 100.0 + 1e-6
 
 
+
+def test_busy_live_search_fails_fast(client):
+    """With every live-search slot taken, a search answers 503 after LIVE_WAIT_SECONDS instead of waiting."""
+    from spell_next import api
+    taken = []
+    while api.state['live'].acquire(blocking=False):
+        taken.append(1)
+    try:
+        start = time.monotonic()
+        r = client.post('/api/search', json={'genes': ['ACT1', 'TUB1']})
+        assert r.status_code == 503 and 'busy' in r.json()['detail'] and r.headers['retry-after'] == '30'
+        assert time.monotonic() - start < api.LIVE_WAIT_SECONDS + 2
+    finally:
+        for _ in taken:
+            api.state['live'].release()
+    assert client.post('/api/search', json={'genes': ['ACT1', 'TUB1']}).status_code == 200
+
+
 def test_search_with_no_known_genes_is_rejected(client):
     assert client.post('/api/search', json={'genes': ['nosuchgene']}).status_code == 422
 
@@ -71,14 +90,14 @@ def test_front_end_is_served(client):
 
 
 def test_served_under_a_path_prefix(client):
-    """Behind the proxy at /spell/SGD/ (prefix stripped, sent as X-Forwarded-Prefix) the page and the
+    """Behind the proxy at /spell/sgd/ (prefix stripped, sent as X-Forwarded-Prefix) the page and the
     API answer as at the root, the page only uses relative URLs, and the API docs link under the prefix."""
-    page = client.get('/', headers={'X-Forwarded-Prefix': '/spell/SGD'}).text
+    page = client.get('/', headers={'X-Forwarded-Prefix': '/spell/sgd'}).text
     assert 'src="static/app.js"' in page and '"/static/' not in page and '"/api/' not in page
-    h = {'X-Forwarded-Prefix': '/spell/SGD'}
+    h = {'X-Forwarded-Prefix': '/spell/sgd'}
     assert client.get('/api/info', headers=h).status_code == 200
     assert client.get('/static/app.js', headers=h).status_code == 200
-    assert "'/spell/SGD/openapi.json'" in client.get('/docs', headers=h).text
+    assert "'/spell/sgd/openapi.json'" in client.get('/docs', headers=h).text
     assert "'/openapi.json'" in client.get('/docs').text
 
 

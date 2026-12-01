@@ -36,6 +36,9 @@ LOG_DIR = os.environ.get('SPELL_NEXT_LOG_DIR', str(DATA_DIR / 'logs'))
 STATIC_DIR = Path(__file__).parent / 'static'
 MAX_QUERY_GENES = 50
 MAX_LIVE_SEARCHES = 4
+# How long a live search waits for one of those slots before answering 503. Short, so a burst of searches
+# (or a bot) can't tie up the server's request threads, and answers stay inside proxy timeouts.
+LIVE_WAIT_SECONDS = 2
 NAME_SEP = re.compile(r'[\s,;]+')
 
 state = {}
@@ -60,7 +63,7 @@ app = FastAPI(title='spell-next', lifespan=lifespan)
 
 @app.middleware('http')
 async def forwarded_prefix(request, call_next):
-    """Served under a path (www.alliancegenome.org/spell/SGD/), the proxy strips it and says so in
+    """Served under a path (www.alliancegenome.org/spell/sgd/), the proxy strips it and says so in
     X-Forwarded-Prefix; the page uses relative URLs, and the API docs (/docs) use this for their links.
     ASGI paths include root_path, so the prefix goes back in front of the path for routing to strip."""
     prefix = request.headers.get('x-forwarded-prefix', '').rstrip('/')
@@ -278,8 +281,9 @@ def live_search(req: SearchRequest):
 def run_live(ids, dataset_ids, limit, n_datasets, log_kind=None, filters=()):
     """Search live for SPELL gene IDs, optionally within dataset_ids; returns query, genes and datasets."""
     sem = state['live']
-    if not sem.acquire(timeout=30):
-        raise HTTPException(503, 'search service busy, try again shortly')
+    if not sem.acquire(timeout=LIVE_WAIT_SECONDS):
+        raise HTTPException(503, 'SPELL is busy with other searches; please try again in a minute.',
+                            headers={'Retry-After': '30'})
     try:
         result = search(state['comp'], ids, dataset_ids=dataset_ids, max_genes=limit, precision='float64')
     finally:
