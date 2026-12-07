@@ -207,31 +207,35 @@ def read_dataset_table(path):
 
 
 ARCHIVE_COLUMNS = ['dataset_id', 'filename', 'geo_id', 'pubmed_id', 'title', 'first_author', 'year', 'journal',
-                   'tags', 'assay', 'value_type', 'channels', 'conditions', 'genes']
+                   'tags', 'species', 'assay', 'value_type', 'channels', 'conditions', 'genes']
+# README.txt's description of each datasets.tsv column; {assays} is filled in from the config.
+ARCHIVE_COLUMN_HELP = {
+    'dataset_id': 'SPELL dataset ID',
+    'filename': "the dataset's PCL file in this archive",
+    'geo_id': 'GEO series accession (GSE)',
+    'pubmed_id': 'PubMed ID of the publication',
+    'title': 'title, first_author, year, journal\n                   the publication',
+    'tags': 'keywords describing the experiment, separated by |',
+    'species': "species of most of the dataset's genes",
+    'assay': '{assays}',
+    'value_type': 'what the values are, e.g. log2 ratio, log2 intensity, log2 TMM CPM, log2 TPM',
+    'channels': '1 or 2, for microarrays',
+    'conditions': 'number of samples (columns)',
+    'genes': 'number of genes measured',
+}
 
 
-ARCHIVE_README = """{mod} SPELL expression data: {label}
+ARCHIVE_README = """{site} expression data: {label}
 
 This archive holds the expression data of the {count}
-searched by {mod} SPELL, built {built}. It is rewritten whenever SPELL's data changes;
-the current version is on the About page of {mod} SPELL.
+searched by {site}, built {built}. It is rewritten whenever SPELL's data changes;
+the current version is on the About page of {site}.
 
 Contents
 --------
 - One file per dataset in PCL format, exactly as loaded into SPELL.
 - datasets.tsv: one row per dataset, with
-    dataset_id     SPELL dataset ID
-    filename       the dataset's PCL file in this archive
-    geo_id         GEO series accession (GSE)
-    pubmed_id      PubMed ID of the publication
-    title, first_author, year, journal
-                   the publication
-    tags           keywords describing the experiment, separated by |
-    assay          microarray or RNA-seq
-    value_type     what the values are, e.g. log2 ratio, log2 intensity, log2 TMM CPM, log2 TPM
-    channels       1 or 2, for microarrays
-    conditions     number of samples (columns)
-    genes          number of genes measured
+{columns}
 
 PCL format
 ----------
@@ -241,7 +245,7 @@ holds condition weights and can be ignored. Missing values are empty cells.
 
 Values
 ------
-Values are as supplied by the authors or processed by {mod} curators, on a log scale (see
+Values are as supplied by the authors or processed by {curators} curators, on a log scale (see
 value_type). Units differ between datasets, so compare values within a dataset rather than
 across datasets. SPELL may further normalise some datasets when it builds its search index;
 those adjustments are not applied to these files.
@@ -255,11 +259,23 @@ landscape of gene expression: directed search of large microarray compendia. Bio
 {contact}"""
 
 
-def archive_readme(cfg, label, n, built):
-    """README.txt for one archive, from ARCHIVE_README."""
-    contact = cfg['mod'].get('contact')
-    return ARCHIVE_README.format(mod=cfg['mod']['id'], label=label, built=built,
+def archive_readme(cfg, label, n, built, columns=ARCHIVE_COLUMNS):
+    """README.txt for one archive, from ARCHIVE_README, describing the datasets.tsv columns given."""
+    mod = cfg['mod']
+    name = mod.get('name') or ''
+    assays = cfg['datasets']['assays']
+    lines = []
+    for col in columns:
+        if col in ('first_author', 'year', 'journal'):     # described with title
+            continue
+        text = ARCHIVE_COLUMN_HELP[col].format(assays=' or '.join(assays) if len(assays) <= 2 else
+                                               'one of ' + ', '.join(assays))
+        lines.append('    ' + text if col == 'title' else '    %-14s %s' % (col, text))
+    contact = mod.get('contact')
+    return ARCHIVE_README.format(site=modconfig.site_title(mod), label=label, built=built,
+                                 curators=name if name and ' ' not in name else mod['id'],
                                  count='%d %s dataset%s' % (n, label, '' if n == 1 else 's'),
+                                 columns='\n'.join(lines),
                                  contact='\nQuestions: %s\n' % contact if contact else '')
 
 
@@ -282,28 +298,35 @@ def archive_label(assay, channels):
     return ('%d-channel %s' % (channels, assay)) if channels else (assay or 'other')
 
 
-def write_data_archives(raw_dir, out_dir, cfg, comp, datasets):
+def write_data_archives(raw_dir, out_dir, cfg, comp, datasets, species=None):
     """Write downloads/<mod>_<group>.tar.gz (the expression files as loaded, datasets.tsv, README.txt) for each
-    archive group, and downloads/manifest.json listing them; rebuilt with every build."""
+    archive group, and downloads/manifest.json listing them; rebuilt with every build.
+
+    species: {dataset ID: species} as stored in the build (the species of most of each dataset's genes).
+    """
     t0 = time.time()
     folder = os.path.join(out_dir, 'downloads')
     os.makedirs(folder, exist_ok=True)
     mod = cfg['mod']['id'].lower()
     built = time.strftime('%Y-%m-%d')
     manifest = []
+    has_channels = any((datasets.get(ds.filename) or {}).get('channels') for ds in comp.datasets)
     for (assay, channels), members in archive_groups(comp, datasets, cfg['datasets']['assays']):
         label = archive_label(assay, channels)
         stem = '%s_%s' % (mod, re.sub(r'[^A-Za-z0-9.-]+', '_', label))
+        # A MOD whose dataset table has no channels column (WormBase) gets no empty channels column.
+        columns = [c for c in ARCHIVE_COLUMNS if c != 'channels' or has_channels]
         table = io.StringIO()
-        table.write('\t'.join(ARCHIVE_COLUMNS) + '\n')
+        table.write('\t'.join(columns) + '\n')
         for ds in members:
             m = dict(datasets.get(ds.filename) or {})
-            m.update(dataset_id=ds.id, filename=ds.filename, conditions=ds.num_conds, genes=len(ds.gene_index))
+            m.update(dataset_id=ds.id, filename=ds.filename, conditions=ds.num_conds, genes=len(ds.gene_index),
+                     species=(species or {}).get(ds.id) or m.get('species'))
             table.write('\t'.join(re.sub(r'[\t\r\n]+', ' ', str(m.get(c) if m.get(c) is not None else ''))
-                                  for c in ARCHIVE_COLUMNS) + '\n')
+                                  for c in columns) + '\n')
         path = os.path.join(folder, stem + '.tar.gz')
         with tarfile.open(path, 'w:gz', compresslevel=6) as tar:
-            for name, text in (('README.txt', archive_readme(cfg, label, len(members), built)),
+            for name, text in (('README.txt', archive_readme(cfg, label, len(members), built, columns)),
                                ('datasets.tsv', table.getvalue())):
                 data = text.encode()
                 info = tarfile.TarInfo('%s/%s' % (stem, name))
@@ -572,7 +595,8 @@ def run_build(raw_dir, out_dir, workers=None, limit=None, no_qc=False, centre=Fa
 
     write_go_tables(db, raw_dir, cfg)
     if cfg['build']['data_archives']:
-        write_data_archives(raw_dir, out_dir, cfg, comp, datasets)
+        write_data_archives(raw_dir, out_dir, cfg, comp, datasets,
+                            dict(db.execute('SELECT id, species FROM datasets WHERE display_only = 0')))
 
     if not no_qc:
         apply_qc(db, comp, workers, centre=centre)

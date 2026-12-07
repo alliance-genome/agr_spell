@@ -61,8 +61,12 @@ def test_one_archive_per_assay_and_channel_count(built):
         assert tar.extractfile('tm_RNA-seq/A_set0.pcl').read() == (raw / 'expression' / 'A_set0.pcl').read_bytes()
         table = list(csv.DictReader(io.StringIO(tar.extractfile('tm_RNA-seq/datasets.tsv').read().decode()),
                                     delimiter='\t'))
-    assert [(r['filename'], r['geo_id'], r['value_type'], r['conditions']) for r in table] == [
-        ('A_set0.pcl', 'GSE9001', 'log2 TPM', '10'), ('B_set0.pcl', 'GSE9003', 'log2 TPM', '10')]
+    assert [(r['filename'], r['geo_id'], r['species'], r['value_type'], r['conditions']) for r in table] == [
+        ('A_set0.pcl', 'GSE9001', 'Alpha worm', 'log2 TPM', '10'),
+        ('B_set0.pcl', 'GSE9003', 'Beta worm', 'log2 TPM', '10')]
+    assert 'channels' in table[0]
+    assert '    species        species of most' in readme and 'channels       1 or 2' in readme
+    assert 'processed by TM curators' in readme
 
 
 def test_archives_are_listed_and_served(client):
@@ -89,3 +93,20 @@ def test_no_archives_unless_configured(tmp_path):
     subprocess.run([sys.executable, '-m', 'spell_next.build', str(raw), str(out), '--workers', '1'],
                    check=True, capture_output=True, text=True)
     assert not (out / 'downloads').exists()
+
+
+def test_archives_without_channels_column(tmp_path):
+    """A MOD without channel counts (WormBase) gets no channels column; the README names the site and assays."""
+    raw = make_toy_raw(tmp_path / 'raw')
+    config = (raw / 'mod.toml').read_text().replace('name = "Test MOD"', 'name = "TestBase"')
+    (raw / 'mod.toml').write_text(config + '\n[build]\ndata_archives = true\n')
+    out = tmp_path / 'out'
+    subprocess.run([sys.executable, '-m', 'spell_next.build', str(raw), str(out), '--workers', '1'],
+                   check=True, capture_output=True, text=True)
+    with tarfile.open(out / 'downloads' / 'tm_microarray.tar.gz') as tar:
+        readme = tar.extractfile('tm_microarray/README.txt').read().decode()
+        header = tar.extractfile('tm_microarray/datasets.tsv').read().decode().split('\n', 1)[0].split('\t')
+    assert 'channels' not in header and 'species' in header
+    assert readme.startswith('TestBase SPELL expression data: microarray\n')
+    assert 'channels' not in readme and 'processed by TestBase curators' in readme
+    assert '    assay          microarray or RNA-seq\n' in readme
