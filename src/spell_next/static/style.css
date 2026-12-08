@@ -146,16 +146,26 @@ h2.csv-row { margin: 0 0 6px; text-align: right; }
 .pager-label { color: var(--muted); font-size: 14px; }
 .heatmap canvas { cursor: pointer; }
 
-dialog#profile {
+dialog#profile, dialog#heatmap-view {
   width: min(760px, calc(100vw - 32px)); max-height: calc(100vh - 64px); padding: 0;
   border: 1px solid var(--border); border-radius: 10px; background: var(--bg); color: var(--text);
 }
-dialog#profile::backdrop { background: rgba(0, 0, 0, .35); }
-dialog#profile header {
-  position: sticky; top: 0; display: flex; justify-content: space-between; gap: 12px; align-items: flex-start;
-  padding: 12px 16px; background: var(--surface); border-bottom: 1px solid var(--border);
+dialog#heatmap-view { width: min(1400px, calc(100vw - 32px)); }
+dialog#profile::backdrop, dialog#heatmap-view::backdrop { background: rgba(0, 0, 0, .35); }
+dialog#profile header, dialog#heatmap-view header {
+  position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; gap: 12px;
+  align-items: flex-start; padding: 12px 16px; background: var(--surface); border-bottom: 1px solid var(--border);
 }
-dialog#profile h2 { margin: 0; font-size: 18px; }
+dialog#profile h2, dialog#heatmap-view h2 { margin: 0; font-size: 18px; }
+.heatmap-view-body { padding: 8px 16px 16px; }
+.heatmap-view-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
+.heatmap-view-scroll { overflow-x: auto; }
+.heatmap-view-scroll canvas { display: block; }
+.heatmap-view-tip {
+  position: fixed; z-index: 2; pointer-events: none; max-width: 420px; padding: 4px 8px; font-size: 12px;
+  background: var(--text); color: var(--bg); border-radius: 4px;
+}
+.heatmap .meta .enlarge { float: right; padding: 0 8px; font-size: 12px; }
 .profile-body { padding: 8px 16px 16px; }
 .profile-chart .lbl, .profile-chart .val { font-size: 11px; fill: var(--text); }
 .profile-chart .axis { font-size: 11px; fill: var(--muted); }

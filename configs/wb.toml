@@ -34,9 +34,9 @@ obo = "meta/gene_ontology.obo"
 gaf = ["meta/gene_association.wb"]
 
 [build]
-# The precompute builds one genes x genes matrix over all species (~200,000 genes with data), too big
-# for memory, so single-gene searches run live like multi-gene searches. Results stay within a
-# species, so a per-species precompute would fit (largest: C. elegans, ~32,000 genes); not built yet.
-precompute = false
-# Offer all expression data as one .tar.gz per assay on the About page (no channels column, so arrays aren't split).
+# Precompute every gene's single-gene result. Results stay within a species (no dataset mixes them), so
+# each species is computed on its own (largest: C. elegans, ~32,000 genes); downloads are per species.
+precompute = true
+# Offer all expression data on the About page, one .tar.gz per species and assay (no channels column, so
+# microarrays aren't split by channel count).
 data_archives = true

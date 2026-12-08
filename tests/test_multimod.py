@@ -164,16 +164,44 @@ def test_precomputed_results_download(client):
     import gzip
     import io
 
-    r = client.get('/api/downloads/coexpression_genes.tsv.gz')
-    assert r.status_code == 200 and 'attachment' in r.headers['content-disposition']
-    rows = list(csv.DictReader(io.StringIO(gzip.decompress(r.content).decode()), delimiter='\t'))
+    def table(name):
+        r = client.get('/api/downloads/' + name)
+        assert r.status_code == 200 and 'attachment' in r.headers['content-disposition']
+        return list(csv.DictReader(io.StringIO(gzip.decompress(r.content).decode()), delimiter='\t'))
+
+    info = client.get('/api/info').json()
+    assert info['precomputed'] is True
+    # Two species: one file per species and kind, written by the build.
+    files = {(f['kind'], f['species']): f for f in info['coexpression_downloads']}
+    assert set(files) == {(k, s) for k in ('genes', 'datasets') for s in ('Alpha worm', 'Beta worm')}
+    assert files['genes', 'Alpha worm']['file'] == 'coexpression_genes_Alpha_worm.tsv.gz'
+    rows = table('coexpression_genes_Alpha_worm.tsv.gz')
+    assert {x['query_systematic'][0] for x in rows} == {'A'}
     a1 = [x for x in rows if x['query_systematic'] == 'A1']
     assert a1[0]['rank'] == '1' and {x['gene_name'] for x in a1[:3]} == {'a-2', 'a-3', 'a-4'}
-    d = client.get('/api/downloads/coexpression_datasets.tsv.gz')
-    drows = list(csv.DictReader(io.StringIO(gzip.decompress(d.content).decode()), delimiter='\t'))
+    assert {x['query_systematic'][0] for x in table('coexpression_genes_Beta_worm.tsv.gz')} == {'B'}
+    drows = table('coexpression_datasets_Beta_worm.tsv.gz')
     assert {'dataset_id', 'weight_percent', 'dataset_title'} <= set(drows[0])
+    assert client.get('/api/downloads/coexpression_genes.tsv.gz').status_code == 404
     assert client.get('/api/downloads/other.tsv.gz').status_code == 404
-    assert client.get('/api/info').json()['precomputed'] is True
+
+
+def test_precomputed_results_download_from_older_builds(client):
+    """Builds made before the build wrote download files: one file for all genes, made on request."""
+    import gzip
+
+    from spell_next import api
+    saved = api.state['coexpression_files']
+    api.state['coexpression_files'] = None
+    try:
+        r = client.get('/api/downloads/coexpression_genes.tsv.gz')
+        assert r.status_code == 200
+        lines = gzip.decompress(r.content).decode().splitlines()
+        assert lines[0].startswith('query_systematic\t') and {ln[0] for ln in lines[1:]} == {'A', 'B'}
+        assert client.get('/api/downloads/coexpression_genes_Alpha_worm.tsv.gz').status_code == 404
+    finally:
+        api.state['coexpression_files'] = saved
+        api.state.pop('downloads', None)
 
 
 

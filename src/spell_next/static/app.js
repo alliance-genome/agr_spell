@@ -502,7 +502,7 @@ function heatmapPager(box, datasets, genes, nQuery) {
     }[display.scale];
     box.querySelector('.legend').innerHTML = `<span>lower</span>
       <span class="ramp" style="background:${rampCss()}"></span>
-      <span>${esc(what)}. Click a row to see that gene's full profile.</span>`;
+      <span>${esc(what)}. Click a heatmap to enlarge it, with condition names and downloads.</span>`;
   };
   box.querySelectorAll('.display-options select').forEach((sel) => sel.addEventListener('change', () => {
     display[sel.dataset.opt] = sel.value;
@@ -584,7 +584,8 @@ async function drawHeatmap(box, dataset, genes, nQuery) {
   const card = document.createElement('div');
   card.className = 'heatmap';
   card.innerHTML = `<h3><a href="#/dataset/${dataset.id}">${titleHtml(dataset.title)}</a></h3>
-    <div class="meta">${esc(dataset.first_author || '')} ${esc(dataset.year || '')}</div>`;
+    <div class="meta">${esc(dataset.first_author || '')} ${esc(dataset.year || '')}
+      <button type="button" class="enlarge secondary" disabled>Enlarge</button></div>`;
   box.appendChild(card);
   let data;
   try {
@@ -621,17 +622,17 @@ async function drawHeatmap(box, dataset, genes, nQuery) {
     if (!row || c < 0 || c >= nCond) { tooltip.hidden = true; return; }
     const v = row.values ? row.values[c] : null;
     tooltip.textContent = `${label(genes[gi])} · ${data.conditions[c]} · ` +
-      (v === null ? 'no data' : `${v.toFixed(2)} from mean (z ${z[gi][c].toFixed(1)})`) + ' · click for profile';
+      (v === null ? 'no data' : `${v.toFixed(2)} from mean (z ${z[gi][c].toFixed(1)})`) + ' · click to enlarge';
     tooltip.style.left = `${ev.clientX + 12}px`;
     tooltip.style.top = `${ev.clientY + 12}px`;
     tooltip.hidden = false;
   });
   canvas.addEventListener('mouseleave', () => { tooltip.hidden = true; });
-  canvas.addEventListener('click', (ev) => {
-    const y = ev.clientY - canvas.getBoundingClientRect().top;
-    const gi = y < nQuery * CELL_H ? Math.floor(y / CELL_H) : Math.floor((y - GAP) / CELL_H);
-    if (genes[gi]) openProfile(dataset, genes[gi]);
-  });
+  const enlarge = () => { tooltip.hidden = true; openHeatmap(dataset, genes, nQuery, data); };
+  canvas.addEventListener('click', enlarge);
+  const button = card.querySelector('.enlarge');
+  button.disabled = false;
+  button.addEventListener('click', enlarge);
 
   const labels = document.createElement('div');
   labels.className = 'labels';
@@ -642,6 +643,224 @@ async function drawHeatmap(box, dataset, genes, nQuery) {
   body.className = 'hm-body';
   body.append(labels, canvas);
   card.appendChild(body);
+}
+
+// Enlarged heatmap of one dataset: bigger cells, gene and condition names, and downloads of the picture (PNG)
+// and of the values behind it (TSV). Clicking a row opens that gene's profile.
+const BIG = { cellH: 16, minCellW: 10, maxCellW: 32, pad: 10, gap: 6, maxCondLabel: 220, exportCondLabel: 320 };
+
+// Text cut to fit maxWidth px with an ellipsis.
+function fitText(ctx, text, maxWidth) {
+  if (ctx.measureText(text).width <= maxWidth) return text;
+  let lo = 0, hi = text.length;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (ctx.measureText(`${text.slice(0, mid)}…`).width <= maxWidth) lo = mid; else hi = mid - 1;
+  }
+  return `${text.slice(0, lo)}…`;
+}
+
+// Draw the enlarged heatmap on canvas at the given pixel ratio; returns the layout for hit testing.
+// exporting adds the dataset title and a colour legend, and uses light colours whatever the page's theme.
+function renderBigHeatmap(canvas, view, cellW, ratio, exporting) {
+  const css = getComputedStyle(document.documentElement);
+  const ink = exporting ? { bg: '#ffffff', text: '#1d232b', muted: '#5d6773' }
+    : { bg: css.getPropertyValue('--bg').trim(), text: css.getPropertyValue('--text').trim(),
+      muted: css.getPropertyValue('--muted').trim() };
+  const font = (size, bold) => `${bold ? '700 ' : ''}${size}px Lato, "Helvetica Neue", Arial, sans-serif`;
+  const ctx = canvas.getContext('2d');
+  const { genes, nQuery, conditions, mapped } = view;
+  ctx.font = font(12, true);
+  const labelW = Math.ceil(Math.max(40, ...genes.map((g) => ctx.measureText(label(g)).width))) + 8;
+  ctx.font = font(11);
+  const condH = Math.ceil(Math.min(exporting ? BIG.exportCondLabel : BIG.maxCondLabel,
+    Math.max(20, ...conditions.map((c) => ctx.measureText(c).width)))) + 6;
+  const titleH = exporting ? 24 : 0;
+  const legendH = exporting ? 28 : 0;
+  const rowTop = (gi) => gi * BIG.cellH + (gi >= nQuery ? BIG.gap : 0);
+  const x0 = BIG.pad + labelW;
+  const y0 = BIG.pad + titleH + condH;
+  const title = `${plainTitle(view.title)}${view.meta ? ` (${view.meta})` : ''}`;
+  const legendText = `lower … higher (${SCALES[display.scale]}); grey: no data`;
+  let width = x0 + conditions.length * cellW + BIG.pad;
+  if (exporting) {      // room for the legend, and for the title up to 900 px, even with few conditions
+    const legendW = x0 + 128 + ctx.measureText(legendText).width + BIG.pad;
+    ctx.font = font(13, true);
+    width = Math.ceil(Math.max(width, legendW, Math.min(900, ctx.measureText(title).width + 2 * BIG.pad)));
+  }
+  const height = y0 + rowTop(genes.length) + legendH + BIG.pad;
+  canvas.width = Math.round(width * ratio);
+  canvas.height = Math.round(height * ratio);
+  canvas.style.width = `${width}px`;
+  canvas.style.height = `${height}px`;
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  ctx.fillStyle = ink.bg;
+  ctx.fillRect(0, 0, width, height);
+  ctx.textBaseline = 'middle';
+  if (exporting) {
+    ctx.font = font(13, true);
+    ctx.fillStyle = ink.text;
+    ctx.fillText(fitText(ctx, title, width - 2 * BIG.pad), BIG.pad, BIG.pad + 8);
+  }
+  // Condition names, read bottom to top above their columns.
+  ctx.font = font(11);
+  ctx.fillStyle = ink.muted;
+  conditions.forEach((c, i) => {
+    ctx.save();
+    ctx.translate(x0 + i * cellW + cellW / 2, y0 - 4);
+    ctx.rotate(-Math.PI / 2);
+    ctx.fillText(fitText(ctx, c, condH - 6), 0, 0);
+    ctx.restore();
+  });
+  genes.forEach((g, gi) => {
+    const top = y0 + rowTop(gi);
+    ctx.font = font(12, gi < nQuery);
+    ctx.fillStyle = gi < nQuery ? ink.text : ink.muted;
+    ctx.textAlign = 'right';
+    ctx.fillText(label(g), x0 - 6, top + BIG.cellH / 2);
+    ctx.textAlign = 'left';
+    const vals = mapped[gi];
+    for (let c = 0; c < conditions.length; c++) {
+      ctx.fillStyle = colour(vals ? vals[c] : null);
+      ctx.fillRect(x0 + c * cellW, top, cellW - 1, BIG.cellH - 1);
+    }
+  });
+  if (exporting) {
+    const y = y0 + rowTop(genes.length) + 10;
+    const grad = ctx.createLinearGradient(x0, 0, x0 + 120, 0);
+    [[0, -1], [0.5, 0], [1, 1]].forEach(([at, t]) => grad.addColorStop(at, colour(t)));
+    ctx.fillStyle = grad;
+    ctx.fillRect(x0, y, 120, 10);
+    ctx.font = font(11);
+    ctx.fillStyle = ink.muted;
+    ctx.fillText(legendText, x0 + 128, y + 5);
+  }
+  return { x0, y0, cellW, rowTop };
+}
+
+async function openHeatmap(dataset, genes, nQuery, data) {
+  const dialog = document.getElementById('heatmap-view');
+  const body = dialog.querySelector('.heatmap-view-body');
+  const meta = [[dataset.first_author, dataset.year].filter(Boolean).join(' '), dataset.geo_id]
+    .filter(Boolean).join(', ');
+  dialog.querySelector('.heatmap-view-title').innerHTML =
+    `<a href="#/dataset/${dataset.id}">${titleHtml(dataset.title)}</a>`;
+  dialog.querySelector('.heatmap-view-meta').textContent =
+    `${meta ? `${meta} · ` : ''}${data.conditions.length} conditions · ${SCALES[display.scale]}`;
+  body.innerHTML = `<div class="heatmap-view-actions">
+      <button type="button" class="secondary" data-get="png">Download image (PNG)</button>
+      <button type="button" class="secondary" data-get="tsv">Download values (TSV)</button>
+      <span class="sub">Hover a cell for its value; click a row for that gene's profile.</span>
+    </div>
+    <div class="heatmap-view-scroll"><canvas role="img"
+      aria-label="Expression heatmap for ${esc(plainTitle(dataset.title))}"></canvas></div>
+    <div class="heatmap-view-tip" hidden></div>`;
+  const canvas = body.querySelector('canvas');
+  const tip = body.querySelector('.heatmap-view-tip');
+  const scroll = body.querySelector('.heatmap-view-scroll');
+  if (!dialog.open) dialog.showModal();
+
+  const view = { title: dataset.title, meta, genes, nQuery, conditions: data.conditions,
+    mapped: data.rows.map((row) => mapValues(row.values)) };
+  const fit = Math.floor((scroll.clientWidth - 160) / Math.max(1, view.conditions.length));
+  const cellW = Math.max(BIG.minCellW, Math.min(BIG.maxCellW, fit));
+  const layout = renderBigHeatmap(canvas, view, cellW, window.devicePixelRatio || 1, false);
+
+  const at = (ev) => {
+    const rect = canvas.getBoundingClientRect();
+    const x = ev.clientX - rect.left - layout.x0;
+    const y = ev.clientY - rect.top - layout.y0;
+    const gi = genes.findIndex((g, i) => y >= layout.rowTop(i) && y < layout.rowTop(i) + BIG.cellH);
+    const c = Math.floor(x / layout.cellW);
+    return { gi, c: x >= 0 && c < view.conditions.length ? c : -1 };
+  };
+  canvas.addEventListener('mousemove', (ev) => {
+    const { gi, c } = at(ev);
+    canvas.style.cursor = gi >= 0 ? 'pointer' : 'default';
+    const row = data.rows[gi];
+    if (gi < 0 || c < 0 || !row) { tip.hidden = true; return; }
+    const v = row.values ? row.values[c] : null;
+    tip.textContent = `${label(genes[gi])} · ${view.conditions[c]} · ` +
+      (v === null ? 'no data' : `${v.toFixed(2)} from the gene's mean`);
+    tip.style.left = `${ev.clientX + 12}px`;
+    tip.style.top = `${ev.clientY + 12}px`;
+    tip.hidden = false;
+  });
+  canvas.addEventListener('mouseleave', () => { tip.hidden = true; });
+  canvas.addEventListener('click', (ev) => {
+    const { gi } = at(ev);
+    if (gi >= 0) { tip.hidden = true; openProfile(dataset, genes[gi]); }
+  });
+
+  const stem = `${MOD().toLowerCase()}_spell_dataset${dataset.id}_${fileSlug(genes.slice(0, nQuery))}`;
+  body.querySelector('[data-get="png"]').addEventListener('click', () => {
+    const out = document.createElement('canvas');
+    renderBigHeatmap(out, view, cellW, 2, true);
+    out.toBlob((blob) => saveBlob(blob, `${stem}_heatmap.png`), 'image/png');
+  });
+  body.querySelector('[data-get="tsv"]').addEventListener('click', async (ev) => {
+    const btn = ev.currentTarget;
+    btn.disabled = true;
+    try {
+      const raw = await api(`api/datasets/${dataset.id}/expression?genes=${genes.map((g) => g.id).join(',')}&raw=true`);
+      const clean = (t) => String(t ?? '').replace(/[\t\r\n]+/g, ' ');
+      const lines = [['systematic', 'name', ...raw.conditions].map(clean).join('\t')];
+      raw.rows.forEach((row, gi) => lines.push([genes[gi].systematic, genes[gi].standard || '',
+        ...(row.raw || raw.conditions.map(() => null)).map((v) => (v === null ? '' : v))].map(clean).join('\t')));
+      saveBlob(new Blob([`${lines.join('\n')}\n`], { type: 'text/tab-separated-values' }), `${stem}_values.tsv`);
+    } catch (err) {
+      body.querySelector('.heatmap-view-actions .sub').textContent = err.message;
+    } finally {
+      btn.disabled = false;
+    }
+  });
+}
+
+function saveBlob(blob, fileName) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+// About page: the expression archives, by species where the build split them (sites with several species).
+function archiveList(archives) {
+  const link = (a, text) => `<a href="api/downloads/data/${encodeURIComponent(a.file)}" download>${text}</a>
+    (${esc(a.datasets)} dataset${a.datasets === 1 ? '' : 's'}, ${esc(megabytes(a.bytes))})`;
+  if (!archives.some((a) => a.species)) {
+    return `<ul>${archives.map((a) => `<li>${link(a, `All ${esc(a.label)} data`)}</li>`).join('')}</ul>`;
+  }
+  const species = [...new Set(archives.map((a) => a.species))];
+  return `<ul>${species.map((sp) => `<li><i>${esc(sp)}</i>: ${archives.filter((a) => a.species === sp)
+    .map((a) => link(a, esc(a.label))).join('; ')}</li>`).join('')}</ul>`;
+}
+
+// About page: the precomputed single-gene results, one pair of files per species where the build wrote several
+// (older builds list no files: one pair, made on request).
+function coexpressionDownloads(files) {
+  const link = (f, text) => `<a href="api/downloads/${encodeURIComponent(f.file)}" download>${text}</a>${
+    f.bytes ? ` (${esc(megabytes(f.bytes))})` : ''}`;
+  const kinds = (list) => ({ genes: list.find((f) => f.kind === 'genes'),
+    datasets: list.find((f) => f.kind === 'datasets') });
+  const intro = `<p>Precomputed single-gene results for every gene, as gzipped tab-separated files: the top 100
+    co-expressed genes of each gene (query, rank, co-expressed gene, score) and its top 100 most informative datasets
+    (query, rank, dataset, weight in percent)${files && files.some((f) => f.species) ? ', by species of the query gene'
+    : ''}:</p>`;
+  if (!files || !files.some((f) => f.species)) {
+    const k = kinds(files || [{ file: 'coexpression_genes.tsv.gz', kind: 'genes' },
+      { file: 'coexpression_datasets.tsv.gz', kind: 'datasets' }]);
+    return `${intro}<ul><li>${link(k.genes, 'Top 100 co-expressed genes')} of each gene</li>
+      <li>${link(k.datasets, 'Top 100 most informative datasets')} for each gene</li></ul>`;
+  }
+  const species = [...new Set(files.map((f) => f.species))];
+  return `${intro}<ul>${species.map((sp) => {
+    const k = kinds(files.filter((f) => f.species === sp));
+    return `<li><i>${esc(sp)}</i> (${esc(k.genes.genes.toLocaleString())} genes):
+      ${link(k.genes, 'co-expressed genes')}, ${link(k.datasets, 'informative datasets')}</li>`;
+  }).join('')}</ul>`;
 }
 
 // Full profile of one gene in one dataset: a labelled bar per condition (replaces SPELL's popup).
@@ -822,7 +1041,9 @@ async function showHelp() {
         Weights add up to 100%.</li>
       <li><b>Heatmaps</b>: each row is a gene, each column a condition. Colours show expression relative to the
         gene's own average in that dataset (blue lower, red higher). Use Previous/Next to page through all
-        listed datasets; click a row to see that gene's full profile with condition names.</li>
+        listed datasets. Click a heatmap (or <i>Enlarge</i>) for a larger view with gene and condition names,
+        which you can download as an image (PNG) or as the values behind it (TSV); click a row there to see that
+        gene's full profile.</li>
       <li><b>GO enrichment</b>: Gene Ontology terms over-represented among the top 50 genes (hypergeometric test;
         Bonferroni-corrected p and false discovery rate). Terms whose genes from the list are identical to a
         higher-ranked term are listed under it as "also".</li>
@@ -912,17 +1133,8 @@ async function showAbout() {
     ${archives.length ? `<p>Expression data of all datasets searched, as .tar.gz archives of the data files as
       loaded (PCL format) with a table of dataset details (datasets.tsv). Updated with every data
       release${i.built ? `; this one was built ${esc(i.built.slice(0, 10))}` : ''}.</p>
-    <ul>${archives.map((a) => `
-      <li><a href="api/downloads/data/${encodeURIComponent(a.file)}" download>All ${esc(a.label)} data</a>
-        (${esc(a.datasets)} datasets, ${esc(megabytes(a.bytes))})</li>`).join('')}
-    </ul>` : ''}
-    ${i.precomputed ? `<p>Precomputed single-gene results for every gene, as gzipped tab-separated files:</p>
-    <ul>
-      <li><a href="api/downloads/coexpression_genes.tsv.gz" download>Top 100 co-expressed genes</a> of each gene
-        (query, rank, co-expressed gene, score)</li>
-      <li><a href="api/downloads/coexpression_datasets.tsv.gz" download>Top 100 most informative datasets</a>
-        for each gene (query, rank, dataset, weight in percent)</li>
-    </ul>` : ''}
+    ${archiveList(archives)}` : ''}
+    ${i.precomputed ? coexpressionDownloads(i.coexpression_downloads) : ''}
     ${i.precomputed || archives.length ? `<p class="sub">Each dataset's expression data can be downloaded from its
       dataset page.</p>` : ''}
     <h2>Credits</h2>

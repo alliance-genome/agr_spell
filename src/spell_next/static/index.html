@@ -104,7 +104,17 @@
     </div>
   </footer>
   <div id="tooltip" class="tooltip" hidden></div>
-  <dialog id="profile" aria-labelledby="profile-title">
+  <dialog id="heatmap-view" aria-labelledby="heatmap-view-title" autofocus>
+    <header>
+      <div>
+        <h2 class="heatmap-view-title" id="heatmap-view-title"></h2>
+        <div class="heatmap-view-meta sub"></div>
+      </div>
+      <form method="dialog"><button type="submit" aria-label="Close">Close</button></form>
+    </header>
+    <div class="heatmap-view-body"></div>
+  </dialog>
+  <dialog id="profile" aria-labelledby="profile-title" autofocus>
     <header>
       <div>
         <h2 class="profile-title" id="profile-title"></h2>

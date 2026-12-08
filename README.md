@@ -79,7 +79,7 @@ SGD defaults apply. Templates: `configs/sgd.toml`, `configs/wb.example.toml`.
 | `[genes]` | Gene names file: `sgd_features` (SGD_features.tab) or `gene_table` |
 | `[datasets]` | Dataset metadata: `spell_dump` (old SPELL export) or `dataset_table` |
 | `[go]` | GO ontology and one or more GAF files (matched on GAF column 2 = `mod_id`) |
-| `[build]` | `precompute` (single-gene results, default on); `data_archives` (one `.tar.gz` of expression files per assay on the About page, default off) |
+| `[build]` | `precompute` (single-gene results, default on; computed per species, with per-species downloads, where datasets of different species share no genes); `data_archives` (one `.tar.gz` of expression files per assay, and per species where there are several, on the About page, default off) |
 
 `gene_table` is a tab-separated file with a header row: `systematic` (required; the
 name used in the PCL files), `mod_id`, `standard`, `aliases` (`|`-separated),

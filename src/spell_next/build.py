@@ -279,18 +279,23 @@ def archive_readme(cfg, label, n, built, columns=ARCHIVE_COLUMNS):
                                  contact='\nQuestions: %s\n' % contact if contact else '')
 
 
-def archive_groups(comp, datasets, assays):
-    """Searched datasets grouped by assay and, for microarrays, channel count: [(group, [Dataset])].
+def archive_groups(comp, datasets, assays, species=None):
+    """Searched datasets grouped by species (if species {dataset ID: species} names several), assay and, for
+    microarrays, channel count: [(group, [Dataset])].
 
-    group = (assay, channels); assays follow the config's order, two-channel arrays before one-channel.
+    group = (species or None, assay, channels); species with the most datasets first, then assays in the
+    config's order, two-channel arrays before one-channel.
     """
+    by_species = species is not None and len(set(species.values())) > 1
     groups = {}
     for ds in comp.datasets:
         m = datasets.get(ds.filename) or {}
-        groups.setdefault((m.get('assay'), m.get('channels')), []).append(ds)
+        groups.setdefault((species.get(ds.id) if by_species else None, m.get('assay'), m.get('channels')),
+                          []).append(ds)
+    count = Counter(species.values()) if by_species else Counter()
     order = {a: i for i, a in enumerate(assays)}
-    return sorted(groups.items(), key=lambda kv: (order.get(kv[0][0], len(order)), kv[0][0] or '',
-                                                   -(kv[0][1] or 0)))
+    return sorted(groups.items(), key=lambda kv: (-count[kv[0][0]], kv[0][0] or '', order.get(kv[0][1], len(order)),
+                                                   kv[0][1] or '', -(kv[0][2] or 0)))
 
 
 def archive_label(assay, channels):
@@ -311,9 +316,9 @@ def write_data_archives(raw_dir, out_dir, cfg, comp, datasets, species=None):
     built = time.strftime('%Y-%m-%d')
     manifest = []
     has_channels = any((datasets.get(ds.filename) or {}).get('channels') for ds in comp.datasets)
-    for (assay, channels), members in archive_groups(comp, datasets, cfg['datasets']['assays']):
+    for (sp, assay, channels), members in archive_groups(comp, datasets, cfg['datasets']['assays'], species):
         label = archive_label(assay, channels)
-        stem = '%s_%s' % (mod, re.sub(r'[^A-Za-z0-9.-]+', '_', label))
+        stem = '%s_%s' % (mod, re.sub(r'[^A-Za-z0-9.-]+', '_', '%s %s' % (sp, label) if sp else label))
         # A MOD whose dataset table has no channels column (WormBase) gets no empty channels column.
         columns = [c for c in ARCHIVE_COLUMNS if c != 'channels' or has_channels]
         table = io.StringIO()
@@ -326,7 +331,8 @@ def write_data_archives(raw_dir, out_dir, cfg, comp, datasets, species=None):
                                   for c in columns) + '\n')
         path = os.path.join(folder, stem + '.tar.gz')
         with tarfile.open(path, 'w:gz', compresslevel=6) as tar:
-            for name, text in (('README.txt', archive_readme(cfg, label, len(members), built, columns)),
+            for name, text in (('README.txt', archive_readme(cfg, '%s %s' % (sp, label) if sp else label,
+                                                             len(members), built, columns)),
                                ('datasets.tsv', table.getvalue())):
                 data = text.encode()
                 info = tarfile.TarInfo('%s/%s' % (stem, name))
@@ -334,11 +340,12 @@ def write_data_archives(raw_dir, out_dir, cfg, comp, datasets, species=None):
                 tar.addfile(info, io.BytesIO(data))
             for ds in members:
                 tar.add(os.path.join(raw_dir, 'expression', ds.filename), '%s/%s' % (stem, ds.filename))
-        manifest.append({'file': stem + '.tar.gz', 'label': label, 'assay': assay, 'channels': channels,
-                         'datasets': len(members), 'bytes': os.path.getsize(path)})
+        manifest.append({'file': stem + '.tar.gz', 'label': label, 'species': sp, 'assay': assay,
+                         'channels': channels, 'datasets': len(members), 'bytes': os.path.getsize(path)})
     with open(os.path.join(folder, 'manifest.json'), 'w') as fh:
         json.dump(manifest, fh, indent=1)
-    print('downloads: %s (%.0fs)' % (', '.join('%s %d datasets' % (a['label'], a['datasets']) for a in manifest),
+    print('downloads: %s (%.0fs)' % (', '.join('%s%s %d datasets' % (a['species'] + ' ' if a['species'] else '',
+                                                                       a['label'], a['datasets']) for a in manifest),
                                      time.time() - t0))
 
 
@@ -534,19 +541,83 @@ def _search_one(gene_id):
 
 
 def precompute(db, comp, npz_path, gene_ids, workers):
-    """Store the top genes and datasets for every gene, computed dataset by dataset."""
+    """Store the top genes and datasets for every gene, computed dataset by dataset (as they come)."""
     from spell_next.precompute import precompute_all
 
     t0 = time.time()
-    results = precompute_all(comp, npz_path, TOP_GENES, TOP_DATASETS, workers)
-    for gene_id in gene_ids:
-        hits, dsets = results[gene_id]
-        db.executemany('INSERT INTO coexpression VALUES (?,?,?,?)',
-                       [(gene_id, r, g, s) for r, (g, s) in enumerate(hits, 1)])
-        db.executemany('INSERT INTO coexpression_datasets VALUES (?,?,?,?)',
-                       [(gene_id, r, d, w) for r, (d, w) in enumerate(dsets, 1)])
-    db.commit()
-    print('  stored %d genes (%.0fs)' % (len(gene_ids), time.time() - t0))
+    wanted = set(gene_ids)
+    hit_rows, ds_rows, stored = [], [], 0
+
+    def flush():
+        db.executemany('INSERT INTO coexpression VALUES (?,?,?,?)', hit_rows)
+        db.executemany('INSERT INTO coexpression_datasets VALUES (?,?,?,?)', ds_rows)
+        db.commit()
+        hit_rows.clear()
+        ds_rows.clear()
+
+    def emit(gene_id, hits, dsets):
+        nonlocal stored
+        if gene_id not in wanted:
+            return
+        hit_rows.extend((gene_id, r, g, s) for r, (g, s) in enumerate(hits, 1))
+        ds_rows.extend((gene_id, r, d, w) for r, (d, w) in enumerate(dsets, 1))
+        stored += 1
+        if stored % 2000 == 0:
+            flush()
+
+    precompute_all(comp, npz_path, TOP_GENES, TOP_DATASETS, workers,
+                   log=lambda msg: print(msg, flush=True), emit=emit)
+    flush()
+    print('  stored %d genes (%.0fs)' % (stored, time.time() - t0))
+
+
+# The precomputed results as downloads: {kind: (file name stem, columns, SQL)}; SQL takes the query genes' species.
+COEXPRESSION_DOWNLOADS = {
+    'genes': ('coexpression_genes',
+              ['query_systematic', 'query_name', 'rank', 'gene_systematic', 'gene_name', 'score'],
+              'SELECT q.systematic, q.standard, c.rank, h.systematic, h.standard, c.score FROM coexpression c '
+              'JOIN genes q ON q.id = c.gene_id JOIN genes h ON h.id = c.hit_id %s ORDER BY q.systematic, c.rank'),
+    'datasets': ('coexpression_datasets',
+                 ['query_systematic', 'query_name', 'rank', 'dataset_id', 'geo_id', 'weight_percent',
+                  'dataset_title'],
+                 'SELECT q.systematic, q.standard, c.rank, d.id, d.geo_id, c.weight, d.title '
+                 'FROM coexpression_datasets c JOIN genes q ON q.id = c.gene_id '
+                 'JOIN datasets d ON d.id = c.dataset_id %s ORDER BY q.systematic, c.rank'),
+}
+
+
+def coexpression_lines(db, kind, species=None):
+    """Header and rows of one precomputed-results download as tab-separated lines (query genes of one species,
+    or all); scores and weights to 4 significant digits."""
+    _, cols, sql = COEXPRESSION_DOWNLOADS[kind]
+    yield '\t'.join(cols) + '\n'
+    rows = db.execute(sql % ('WHERE q.species = ?' if species else ''), (species,) if species else ())
+    for row in rows:
+        yield '\t'.join('%.4g' % v if isinstance(v, float) else str(v if v is not None else '').replace('\t', ' ')
+                        for v in row) + '\n'
+
+
+def write_coexpression_downloads(db, out_dir):
+    """Write downloads/coexpression_{genes,datasets}[_<species>].tsv.gz (one pair per species of the query genes
+    when there are several) and downloads/coexpression.json listing them."""
+    t0 = time.time()
+    folder = os.path.join(out_dir, 'downloads')
+    os.makedirs(folder, exist_ok=True)
+    species = db.execute('SELECT g.species, COUNT(DISTINCT c.gene_id) FROM coexpression_datasets c '
+                         'JOIN genes g ON g.id = c.gene_id GROUP BY g.species ORDER BY 2 DESC').fetchall()
+    several = len(species) > 1
+    manifest = []
+    for sp, n_genes in species:
+        for kind, (stem, _, _) in COEXPRESSION_DOWNLOADS.items():
+            name = '%s%s.tsv.gz' % (stem, '_' + re.sub(r'[^A-Za-z0-9.-]+', '_', sp or 'unknown') if several else '')
+            path = os.path.join(folder, name)
+            with gzip.open(path, 'wt', compresslevel=6) as fh:
+                fh.writelines(coexpression_lines(db, kind, sp if several else None))
+            manifest.append({'file': name, 'kind': kind, 'species': sp if several else None, 'genes': n_genes,
+                             'bytes': os.path.getsize(path)})
+    with open(os.path.join(folder, 'coexpression.json'), 'w') as fh:
+        json.dump(manifest, fh, indent=1)
+    print('downloads: precomputed results for %d species (%.0fs)' % (len(species), time.time() - t0))
 
 
 def precompute_per_gene(db, npz_path, gene_ids, workers):
@@ -620,6 +691,8 @@ def run_build(raw_dir, out_dir, workers=None, limit=None, no_qc=False, centre=Fa
         print('precomputing %d genes with %d workers...' % (len(gene_ids), workers))
         precompute(db, comp, npz_path, gene_ids, workers)
     db.commit()
+    if cfg['build']['precompute']:
+        write_coexpression_downloads(db, out_dir)
     db.execute('VACUUM')
     db.close()
     print('done in %.0fs: %s' % (time.time() - t0, db_path))

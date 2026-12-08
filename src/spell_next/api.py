@@ -24,6 +24,7 @@ from pydantic import BaseModel, Field
 
 from spell_next.compendium import Compendium
 from spell_next import modconfig
+from spell_next.build import COEXPRESSION_DOWNLOADS, coexpression_lines
 from spell_next.go import ASPECTS, GOIndex
 from spell_next.search import search
 from spell_next.searchlog import SearchLog
@@ -53,6 +54,7 @@ async def lifespan(app):
     state['assay_cols'] = assay_columns()
     state['precomputed'] = precomputed()
     state['archives'] = data_archives()
+    state['coexpression_files'] = coexpression_files()
     state['log'] = SearchLog(LOG_DIR or None)
     yield
     state.clear()
@@ -153,6 +155,16 @@ def data_archives():
         return []
 
 
+def coexpression_files():
+    """The build's precomputed-results downloads (downloads/coexpression.json), or None for builds made before the
+    build wrote them (their downloads are made on request)."""
+    try:
+        with open(DATA_DIR / 'downloads' / 'coexpression.json') as fh:
+            return json.load(fh)
+    except FileNotFoundError:
+        return None
+
+
 def assay_columns():
     """SQL for the assay, value type, display-only and links columns (defaults for builds made before them)."""
     with db() as con:
@@ -203,11 +215,13 @@ def coexpression(gene_id: int, limit: int = Query(50, le=100), datasets: int = Q
         query = gene_info(con, [gene_id]).get(gene_id)
         if query is None:
             raise HTTPException(404, 'unknown gene')
-        state['log'].record(via or 'single', [query['systematic']])
         hits = con.execute('SELECT hit_id, score FROM coexpression WHERE gene_id = ? AND rank <= ? '
                            'ORDER BY rank', (gene_id, limit)).fetchall()
         dsets = con.execute('SELECT dataset_id, weight FROM coexpression_datasets WHERE gene_id = ? '
                             'AND rank <= ? ORDER BY rank', (gene_id, datasets)).fetchall()
+        if not hits and not dsets:          # not precomputed (no dataset measures it): answer as a live search
+            return run_live([gene_id], None, limit, datasets, log_kind=via or 'single')
+        state['log'].record(via or 'single', [query['systematic']])
         ginfo = gene_info(con, [h['hit_id'] for h in hits])
         dinfo = dataset_info(con, [d['dataset_id'] for d in dsets])
     return {
@@ -410,43 +424,35 @@ def info():
             'versions': versions,
             'max_query_genes': MAX_QUERY_GENES,
             'precomputed': state['precomputed'],
-            'data_archives': [{k: a[k] for k in ('file', 'label', 'datasets', 'bytes')} for a in state['archives']],
+            'data_archives': [{**{k: a[k] for k in ('file', 'label', 'datasets', 'bytes')},
+                               'species': a.get('species')} for a in state['archives']],
+            'coexpression_downloads': state['coexpression_files'],
             'built': build_info.get('built'),
         }
 
 
-DOWNLOADS = {
-    'coexpression_genes.tsv.gz': (
-        ['query_systematic', 'query_name', 'rank', 'gene_systematic', 'gene_name', 'score'],
-        'SELECT q.systematic, q.standard, c.rank, h.systematic, h.standard, c.score FROM coexpression c '
-        'JOIN genes q ON q.id = c.gene_id JOIN genes h ON h.id = c.hit_id ORDER BY q.systematic, c.rank'),
-    'coexpression_datasets.tsv.gz': (
-        ['query_systematic', 'query_name', 'rank', 'dataset_id', 'geo_id', 'weight_percent', 'dataset_title'],
-        'SELECT q.systematic, q.standard, c.rank, d.id, d.geo_id, c.weight, d.title FROM coexpression_datasets c '
-        'JOIN genes q ON q.id = c.gene_id JOIN datasets d ON d.id = c.dataset_id ORDER BY q.systematic, c.rank'),
-}
-
-
 @app.get('/api/downloads/{name}')
 def download(name: str):
-    """Every gene's precomputed top co-expressed genes or datasets, as gzipped tab-separated text."""
-    if name not in DOWNLOADS:
-        raise HTTPException(404, 'unknown download')
+    """Every gene's precomputed top co-expressed genes or datasets, as gzipped tab-separated text: a file the
+    build wrote (one per species for several), or for older builds, made from the database on first request."""
     if not state['precomputed']:
         raise HTTPException(404, 'this site has no precomputed results (searches run live)')
+    mod = state['config']['mod']['id'].lower()
+    files = state['coexpression_files']
+    if files is not None:
+        if name not in {f['file'] for f in files}:
+            raise HTTPException(404, 'unknown download')
+        return FileResponse(DATA_DIR / 'downloads' / name, media_type='application/gzip',
+                            filename='%s_%s' % (mod, name))
+    kinds = {stem + '.tsv.gz': kind for kind, (stem, _, _) in COEXPRESSION_DOWNLOADS.items()}
+    if name not in kinds:
+        raise HTTPException(404, 'unknown download')
     cache = state.setdefault('downloads', {})
     if name not in cache:
-        cols, sql = DOWNLOADS[name]
-        buf = io.StringIO()
-        buf.write('\t'.join(cols) + '\n')
         with db() as con:
-            for row in con.execute(sql):
-                buf.write('\t'.join('%.4g' % v if isinstance(v, float) else
-                                    str(v if v is not None else '').replace('\t', ' ') for v in row) + '\n')
-        cache[name] = gzip.compress(buf.getvalue().encode(), 6)
+            cache[name] = gzip.compress(''.join(coexpression_lines(con, kinds[name])).encode(), 6)
     return Response(cache[name], media_type='application/gzip',
-                    headers={'Content-Disposition': 'attachment; filename="%s_%s"' % (
-                        state['config']['mod']['id'].lower(), name)})
+                    headers={'Content-Disposition': 'attachment; filename="%s_%s"' % (mod, name)})
 
 
 @app.get('/api/downloads/data/{name}')

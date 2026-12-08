@@ -1,4 +1,5 @@
-"""Downloadable expression archives: one .tar.gz per assay, microarrays split by channel count."""
+"""Downloadable expression archives: one .tar.gz per assay, microarrays split by channel count, and per species
+where a MOD has several."""
 import csv
 import io
 import json
@@ -47,23 +48,25 @@ def client(built, tmp_path_factory):
     api.DATA_DIR, api.LOG_DIR = saved
 
 
-def test_one_archive_per_assay_and_channel_count(built):
+def test_one_archive_per_species_assay_and_channel_count(built):
     raw, out = built
     manifest = json.loads((out / 'downloads' / 'manifest.json').read_text())
-    assert [(a['file'], a['datasets']) for a in manifest] == [
-        ('tm_2-channel_microarray.tar.gz', 1), ('tm_microarray.tar.gz', 1), ('tm_RNA-seq.tar.gz', 2)]
-    with tarfile.open(out / 'downloads' / 'tm_RNA-seq.tar.gz') as tar:
-        assert sorted(tar.getnames()) == ['tm_RNA-seq/A_set0.pcl', 'tm_RNA-seq/B_set0.pcl', 'tm_RNA-seq/README.txt',
-                                          'tm_RNA-seq/datasets.tsv']
-        readme = tar.extractfile('tm_RNA-seq/README.txt').read().decode()
-        assert readme.startswith('TM SPELL expression data: RNA-seq\n')
-        assert 'the 2 RNA-seq datasets searched by TM SPELL' in readme.replace('\n', ' ')
-        assert tar.extractfile('tm_RNA-seq/A_set0.pcl').read() == (raw / 'expression' / 'A_set0.pcl').read_bytes()
-        table = list(csv.DictReader(io.StringIO(tar.extractfile('tm_RNA-seq/datasets.tsv').read().decode()),
+    assert [(a['file'], a['species'], a['label'], a['datasets']) for a in manifest] == [
+        ('tm_Alpha_worm_2-channel_microarray.tar.gz', 'Alpha worm', '2-channel microarray', 1),
+        ('tm_Alpha_worm_RNA-seq.tar.gz', 'Alpha worm', 'RNA-seq', 1),
+        ('tm_Beta_worm_microarray.tar.gz', 'Beta worm', 'microarray', 1),
+        ('tm_Beta_worm_RNA-seq.tar.gz', 'Beta worm', 'RNA-seq', 1)]
+    stem = 'tm_Alpha_worm_RNA-seq'
+    with tarfile.open(out / 'downloads' / (stem + '.tar.gz')) as tar:
+        assert sorted(tar.getnames()) == [stem + '/A_set0.pcl', stem + '/README.txt', stem + '/datasets.tsv']
+        readme = tar.extractfile(stem + '/README.txt').read().decode()
+        assert readme.startswith('TM SPELL expression data: Alpha worm RNA-seq\n')
+        assert 'the 1 Alpha worm RNA-seq dataset searched by TM SPELL' in readme.replace('\n', ' ')
+        assert tar.extractfile(stem + '/A_set0.pcl').read() == (raw / 'expression' / 'A_set0.pcl').read_bytes()
+        table = list(csv.DictReader(io.StringIO(tar.extractfile(stem + '/datasets.tsv').read().decode()),
                                     delimiter='\t'))
     assert [(r['filename'], r['geo_id'], r['species'], r['value_type'], r['conditions']) for r in table] == [
-        ('A_set0.pcl', 'GSE9001', 'Alpha worm', 'log2 TPM', '10'),
-        ('B_set0.pcl', 'GSE9003', 'Beta worm', 'log2 TPM', '10')]
+        ('A_set0.pcl', 'GSE9001', 'Alpha worm', 'log2 TPM', '10')]
     assert 'channels' in table[0]
     assert '    species        species of most' in readme and 'channels       1 or 2' in readme
     assert 'processed by TM curators' in readme
@@ -71,12 +74,14 @@ def test_one_archive_per_assay_and_channel_count(built):
 
 def test_archives_are_listed_and_served(client):
     info = client.get('/api/info').json()
-    assert [a['label'] for a in info['data_archives']] == ['2-channel microarray', 'microarray', 'RNA-seq']
+    assert [(a['species'], a['label']) for a in info['data_archives']] == [
+        ('Alpha worm', '2-channel microarray'), ('Alpha worm', 'RNA-seq'), ('Beta worm', 'microarray'),
+        ('Beta worm', 'RNA-seq')]
     assert info['built']
-    r = client.get('/api/downloads/data/tm_2-channel_microarray.tar.gz')
+    r = client.get('/api/downloads/data/tm_Alpha_worm_2-channel_microarray.tar.gz')
     assert r.status_code == 200 and r.headers['content-type'] == 'application/gzip'
     with tarfile.open(fileobj=io.BytesIO(r.content)) as tar:
-        assert 'tm_2-channel_microarray/A_set1.pcl' in tar.getnames()
+        assert 'tm_Alpha_worm_2-channel_microarray/A_set1.pcl' in tar.getnames()
     assert client.get('/api/downloads/data/other.tar.gz').status_code == 404
     assert client.get('/api/downloads/data/..%2Fspell.sqlite').status_code == 404
 
@@ -92,7 +97,7 @@ def test_no_archives_unless_configured(tmp_path):
     out = tmp_path / 'out'
     subprocess.run([sys.executable, '-m', 'spell_next.build', str(raw), str(out), '--workers', '1'],
                    check=True, capture_output=True, text=True)
-    assert not (out / 'downloads').exists()
+    assert not (out / 'downloads' / 'manifest.json').exists()
 
 
 def test_archives_without_channels_column(tmp_path):
@@ -103,10 +108,23 @@ def test_archives_without_channels_column(tmp_path):
     out = tmp_path / 'out'
     subprocess.run([sys.executable, '-m', 'spell_next.build', str(raw), str(out), '--workers', '1'],
                    check=True, capture_output=True, text=True)
-    with tarfile.open(out / 'downloads' / 'tm_microarray.tar.gz') as tar:
-        readme = tar.extractfile('tm_microarray/README.txt').read().decode()
-        header = tar.extractfile('tm_microarray/datasets.tsv').read().decode().split('\n', 1)[0].split('\t')
-    assert 'channels' not in header and 'species' in header
-    assert readme.startswith('TestBase SPELL expression data: microarray\n')
+    with tarfile.open(out / 'downloads' / 'tm_Beta_worm_microarray.tar.gz') as tar:
+        readme = tar.extractfile('tm_Beta_worm_microarray/README.txt').read().decode()
+        header = tar.extractfile('tm_Beta_worm_microarray/datasets.tsv').read().decode().split('\n', 1)[0]
+    assert 'channels' not in header.split('\t') and 'species' in header.split('\t')
+    assert readme.startswith('TestBase SPELL expression data: Beta worm microarray\n')
     assert 'channels' not in readme and 'processed by TestBase curators' in readme
     assert '    assay          microarray or RNA-seq\n' in readme
+
+
+def test_one_species_archives_are_grouped_by_assay_only():
+    """SGD: one species, so archives are by assay (and channel count) as before."""
+    from types import SimpleNamespace
+
+    from spell_next.build import archive_groups
+    comp = SimpleNamespace(datasets=[SimpleNamespace(id=i, filename='f%d' % i) for i in range(4)])
+    meta = {'f0': {'assay': 'RNA-seq'}, 'f1': {'assay': 'microarray', 'channels': 1},
+            'f2': {'assay': 'microarray', 'channels': 2}, 'f3': {'assay': 'RNA-seq'}}
+    groups = archive_groups(comp, meta, ['microarray', 'RNA-seq'], {i: 'Yeast' for i in range(4)})
+    assert [(key, [d.id for d in members]) for key, members in groups] == [
+        ((None, 'microarray', 2), [2]), ((None, 'microarray', 1), [1]), ((None, 'RNA-seq', None), [0, 3])]
