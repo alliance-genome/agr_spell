@@ -20,7 +20,7 @@ from contextlib import contextmanager
 import numpy as np
 
 from spell_next.compendium import Compendium
-from spell_next.search import MIN_CONDITIONS, centre_rows, search
+from spell_next.search import MIN_CONDITIONS, SHARED_VARIANCE_EPS, block_pearson, centre_rows, search
 
 FISHER_LIMIT = 0.999999
 
@@ -47,16 +47,19 @@ def gene_variances(values):
 
 
 def pair_pearson(a, b):
-    """Row-wise Pearson correlation of a[i] with b[i], using pairwise-complete conditions."""
+    """Row-wise Pearson correlation of a[i] with b[i] (centred rows), using pairwise-complete conditions; NaN
+    where either is constant on their shared conditions, as search._general_pearson."""
     valid = ~np.isnan(a) & ~np.isnan(b)
     n = valid.sum(axis=1)
     x, y = np.where(valid, a, 0.0), np.where(valid, b, 0.0)
     sx, sy = x.sum(axis=1), y.sum(axis=1)
     with np.errstate(invalid='ignore', divide='ignore'):
-        r = ((x * y).sum(axis=1) - sx * sy / n) / np.sqrt(
-            ((x * x).sum(axis=1) - sx * sx / n) * ((y * y).sum(axis=1) - sy * sy / n))
+        vx, vy = (x * x).sum(axis=1) - sx * sx / n, (y * y).sum(axis=1) - sy * sy / n
+        r = ((x * y).sum(axis=1) - sx * sy / n) / np.sqrt(vx * vy)
     r = np.clip(r, -1.0, 1.0)
-    r[n < 3] = np.nan
+    flat = ((vx <= SHARED_VARIANCE_EPS * np.nansum(a * a, axis=1))
+            | (vy <= SHARED_VARIANCE_EPS * np.nansum(b * b, axis=1)))
+    r[(n < 3) | flat] = np.nan
     return r
 
 
@@ -115,49 +118,6 @@ def gene_groups(comp):
     gene_root = np.where(owner >= 0, root[np.maximum(owner, 0)], -1)
     groups = [(np.nonzero(gene_root == r)[0], [int(k) for k in np.nonzero(root == r)[0]]) for r in np.unique(root)]
     return sorted(groups, key=lambda g: (-len(g[0]), g[1][0]))
-
-
-def block_pearson(values, rows, irregular=False):
-    """Pearson correlation of the given rows with every row, using pairwise-complete conditions, as
-    qc.pairwise_pearson. Pairs of rows with no missing values (most of them) take one matrix product of
-    standardized rows; the others use the pairwise-complete formula. Returns a len(rows) x n matrix.
-
-    With irregular, also returns the positions (in rows) of query rows and the rows (columns) that may
-    have NaN correlations: rows with missing values, and constant rows; every other pair has one.
-    """
-    mask = ~np.isnan(values)
-    complete = mask.all(axis=1)
-    x = np.where(mask, centre_rows(values), 0.0)
-    with np.errstate(invalid='ignore', divide='ignore'):
-        norm = np.sqrt((x * x).sum(axis=1))
-        zs = np.where(complete & (norm > 0), 1.0, np.nan)[:, None] * x / norm[:, None]
-    zs[~complete] = 0.0
-    r = zs[rows] @ zs.T
-    r[:, complete & ~(norm > 0)] = np.nan                       # constant rows: no correlation
-    r[~(norm[rows] > 0) & complete[rows]] = np.nan
-    np.clip(r, -1.0, 1.0, out=r)
-    incomplete = np.nonzero(~complete)[0]
-    q_inc = np.nonzero(~complete[rows])[0]
-    if len(q_inc):                                              # incomplete query rows, against every row
-        r[q_inc] = _general_pearson(x, mask, rows[q_inc], slice(None))
-    if len(incomplete):                                         # every query row against incomplete rows
-        r[:, incomplete] = _general_pearson(x, mask, rows, incomplete)
-    if irregular:
-        return r, q_inc, np.nonzero(~complete | ~(norm > 0))[0]
-    return r
-
-
-def _general_pearson(x, mask, rows, cols):
-    """qc.pairwise_pearson's formula on centred values x (0 where missing) for rows x cols."""
-    m = mask.astype(np.float64)
-    mi, xi, mc, xc = m[rows], x[rows], m[cols], x[cols]
-    n = mi @ mc.T
-    sx, sy = xi @ mc.T, mi @ xc.T
-    sxx, syy, sxy = (xi * xi) @ mc.T, mi @ (xc * xc).T, xi @ xc.T
-    with np.errstate(divide='ignore', invalid='ignore'):
-        r = (sxy - sx * sy / n) / np.sqrt((sxx - sx * sx / n) * (syy - sy * sy / n))
-    r[n < 3] = np.nan
-    return np.clip(r, -1.0, 1.0)
 
 
 def _local_index(genes):

@@ -35,7 +35,8 @@ DATA_DIR = Path(os.path.realpath(os.environ.get('SPELL_NEXT_DATA', 'data/build')
 # Monthly search logs; set SPELL_NEXT_LOG_DIR to an empty string to disable.
 LOG_DIR = os.environ.get('SPELL_NEXT_LOG_DIR', str(DATA_DIR / 'logs'))
 STATIC_DIR = Path(__file__).parent / 'static'
-MAX_QUERY_GENES = 50
+# Genes per query: a 200-gene search takes about 15 s on the Alliance server (Amplify's proxy allows ~30 s).
+MAX_QUERY_GENES = 200
 MAX_LIVE_SEARCHES = 4
 # How long a live search waits for one of those slots before answering 503. Short, so a burst of searches
 # (or a bot) can't tie up the server's request threads, and answers stay inside proxy timeouts.
@@ -193,7 +194,7 @@ def load_config():
 @app.get('/api/config')
 def config():
     """MOD branding, gene link template, example queries and species, for the front end."""
-    return state['config']
+    return {**state['config'], 'max_query_genes': MAX_QUERY_GENES}
 
 
 @app.get('/api/genes/lookup')

@@ -23,6 +23,9 @@ from dataclasses import dataclass
 import numpy as np
 
 MIN_CONDITIONS = 5
+# A gene whose variance over the conditions it shares with another gene is below this fraction of its variance
+# over all its conditions is constant there: their correlation is undefined (missing), not rounding error.
+SHARED_VARIANCE_EPS = 1e-10
 
 
 @dataclass
@@ -108,6 +111,53 @@ def pearson_with_row(values, row, ar):
     return rho
 
 
+def block_pearson(values, rows, irregular=False):
+    """Pearson correlation of the given rows with every row, using pairwise-complete conditions, as
+    qc.pairwise_pearson. Pairs of rows with no missing values (most of them) take one matrix product of
+    standardized rows; the others use the pairwise-complete formula. Returns a len(rows) x n matrix.
+
+    With irregular, also returns the positions (in rows) of query rows and the rows (columns) that may
+    have NaN correlations: rows with missing values, and constant rows; every other pair has one.
+    """
+    mask = ~np.isnan(values)
+    complete = mask.all(axis=1)
+    x = np.where(mask, centre_rows(values), 0.0)
+    with np.errstate(invalid='ignore', divide='ignore'):
+        norm = np.sqrt((x * x).sum(axis=1))
+        zs = np.where(complete & (norm > 0), 1.0, np.nan)[:, None] * x / norm[:, None]
+    zs[~complete] = 0.0
+    r = zs[rows] @ zs.T
+    r[:, complete & ~(norm > 0)] = np.nan                       # constant rows: no correlation
+    r[~(norm[rows] > 0) & complete[rows]] = np.nan
+    np.clip(r, -1.0, 1.0, out=r)
+    incomplete = np.nonzero(~complete)[0]
+    q_inc = np.nonzero(~complete[rows])[0]
+    if len(q_inc):                                              # incomplete query rows, against every row
+        r[q_inc] = _general_pearson(x, mask, rows[q_inc], slice(None))
+    if len(incomplete):                                         # every query row against incomplete rows
+        r[:, incomplete] = _general_pearson(x, mask, rows, incomplete)
+    if irregular:
+        return r, q_inc, np.nonzero(~complete | ~(norm > 0))[0]
+    return r
+
+
+def _general_pearson(x, mask, rows, cols):
+    """qc.pairwise_pearson's formula on centred values x (0 where missing) for rows x cols; pairs where either
+    gene is constant on their shared conditions (see SHARED_VARIANCE_EPS) are NaN."""
+    m = mask.astype(np.float64)
+    mi, xi, mc, xc = m[rows], x[rows], m[cols], x[cols]
+    n = mi @ mc.T
+    sx, sy = xi @ mc.T, mi @ xc.T
+    sxx, syy, sxy = (xi * xi) @ mc.T, mi @ (xc * xc).T, xi @ xc.T
+    with np.errstate(divide='ignore', invalid='ignore'):
+        vx, vy = sxx - sx * sx / n, syy - sy * sy / n
+        r = (sxy - sx * sy / n) / np.sqrt(vx * vy)
+    flat = ((vx <= SHARED_VARIANCE_EPS * (xi * xi).sum(axis=1)[:, None])
+            | (vy <= SHARED_VARIANCE_EPS * (xc * xc).sum(axis=1)[None, :]))
+    r[(n < 3) | flat] = np.nan
+    return np.clip(r, -1.0, 1.0)
+
+
 def fisher_z(r, ar):
     lim = ar.f(0.999999)
     if ar.dtype is np.float64:
@@ -148,6 +198,21 @@ def pair_score(ds, gi, gj, ar):
     return zscore2(ds, rho, ar)[0]
 
 
+def query_pair_scores(ds, query, ar):
+    """Sum of ZSCORE2 scores over the pairs of query genes measured in ds, and the number of pairs scored
+    (float64: one correlation matrix of the query genes instead of a correlation per pair)."""
+    rows = [ds.row_of[g] for g in query if g in ds.row_of]
+    if len(rows) < 2:
+        return 0.0, 0
+    values = ar.values(ds)[rows]
+    mask = ~np.isnan(values)
+    x = np.where(mask, values, 0.0)
+    r = _general_pearson(x, mask, slice(None), slice(None))
+    s = zscore2(ds, r[np.triu_indices(len(rows), 1)], ar)
+    ok = ~np.isnan(s)
+    return float(s[ok].sum()), int(ok.sum())
+
+
 def dataset_weights(datasets, query, ar):
     """Return (kept datasets, their weights, num_weighted) as Searcher::querySearch does."""
     weights, num_weighted = [], 0
@@ -155,6 +220,11 @@ def dataset_weights(datasets, query, ar):
         if len(query) == 1:
             w = gene_variance(ds, query[0], ar)
             if not math.isnan(w):
+                num_weighted += 1
+        elif ar.dtype is np.float64:
+            w, pairs = query_pair_scores(ds, query, ar)
+            if pairs > 0 and w > 0:
+                w = w / pairs
                 num_weighted += 1
         else:
             w, pairs = ar.f(0), 0
@@ -192,16 +262,21 @@ def score_genes(num_genes, datasets, weights, num_weighted, query, ar):
         if not w > 0:
             continue
         values = ar.values(ds)
-        acc = np.zeros(len(ds.gene_index), dtype=ar.dtype)
-        cnt = np.zeros(len(ds.gene_index), dtype=np.int64)
-        for q in query:
-            row = ds.row_of.get(q)
-            if row is None:
-                continue
-            vals = zscore2(ds, pearson_with_row(values, row, ar), ar)
+        rows = [ds.row_of[q] for q in query if q in ds.row_of]
+        if ar.dtype is np.float64 and rows:
+            # Every query gene against every gene at once.
+            vals = zscore2(ds, block_pearson(values, np.array(rows)), ar)
             ok = ~np.isnan(vals)
-            acc[ok] += vals[ok]
-            cnt[ok] += 1
+            acc = np.where(ok, vals, 0.0).sum(axis=0)
+            cnt = ok.sum(axis=0)
+        else:
+            acc = np.zeros(len(ds.gene_index), dtype=ar.dtype)
+            cnt = np.zeros(len(ds.gene_index), dtype=np.int64)
+            for row in rows:
+                vals = zscore2(ds, pearson_with_row(values, row, ar), ar)
+                ok = ~np.isnan(vals)
+                acc[ok] += vals[ok]
+                cnt[ok] += 1
         has = cnt > 0
         wgt = ar.f(1) if single else ar.f(w)
         total[ds.gene_index[has]] += wgt * (acc[has] / cnt[has].astype(ar.dtype))

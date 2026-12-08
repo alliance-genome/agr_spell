@@ -72,6 +72,9 @@ def test_busy_live_search_fails_fast(client):
 
 def test_search_with_no_known_genes_is_rejected(client):
     assert client.post('/api/search', json={'genes': ['nosuchgene']}).status_code == 422
+    too_many = client.post('/api/search', json={'genes': ['ACT1'] * 201})
+    assert too_many.status_code == 422 and 'at most 200' in too_many.json()['detail'][0]['msg']
+    assert client.get('/api/config').json()['max_query_genes'] == 200
 
 
 def test_dataset_detail_and_expression(client):

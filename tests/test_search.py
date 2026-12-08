@@ -97,3 +97,49 @@ def test_datasets_with_fewer_than_five_conditions_are_skipped():
     comp = _toy_compendium(num_conds=4)
     result = search(comp, [1000, 1001], precision='float64')
     assert result.dataset_ids == []
+
+
+def _reference_multi_gene(comp, query_ids):
+    """Multi-gene search the slow way (a correlation per gene pair and per query gene), as before vectorising."""
+    from spell_next.search import MIN_CONDITIONS, pair_score
+    ar = _Arith('float64')
+    query = [comp.index_of_id[g] for g in query_ids]
+    kept, weights = [], []
+    for ds in comp.datasets:
+        scores = [pair_score(ds, query[i], query[j], ar) for i in range(len(query))
+                  for j in range(i + 1, len(query))]
+        scores = [s for s in scores if not math.isnan(s)]
+        if scores and sum(scores) > 0 and ds.num_conds >= MIN_CONDITIONS:
+            kept.append(ds)
+            weights.append(sum(scores) / len(scores))
+    total = np.zeros(len(comp.gene_ids))
+    used = np.zeros(len(comp.gene_ids))
+    for ds, w in zip(kept, weights):
+        rows = [ds.row_of[q] for q in query if q in ds.row_of]
+        vals = np.array([zscore2(ds, pearson_with_row(ar.values(ds), r, ar), ar) for r in rows])
+        cnt = (~np.isnan(vals)).sum(axis=0)
+        has = cnt > 0
+        total[ds.gene_index[has]] += w * np.nansum(vals, axis=0)[has] / cnt[has]
+        used[ds.gene_index[has]] += 1
+    total /= 100
+    total[used < min(len(kept), max(0.1 * len(comp.datasets), 4.0))] = 0
+    return np.sqrt(total), dict(zip((d.id for d in kept), weights))
+
+
+def test_vectorised_multi_gene_search_matches_pairwise_reference():
+    rng = np.random.default_rng(4)
+    datasets = []
+    for d in range(6):
+        values = rng.normal(size=(40, 8))
+        values[:8] += rng.normal(size=8)                      # a co-expressed module
+        values[rng.random(values.shape) < 0.1] = np.nan
+        keep = np.sort(rng.choice(40, 36, replace=False))
+        datasets.append(Dataset(10 + d, 'd%d' % d, ['c%d' % i for i in range(8)], keep.astype(np.int32),
+                                values[keep], z_mean=0.05, z_std=0.4))
+    comp = Compendium(list(range(100, 140)), ['G%d' % i for i in range(40)], datasets)
+    query = [100, 101, 102, 103, 104, 130]
+    r = search(comp, query, max_genes=None)
+    scores, weights = _reference_multi_gene(comp, query)
+    got = dict(zip(r.gene_ids, r.gene_scores))
+    assert np.allclose([got[g] for g in comp.gene_ids], scores, atol=1e-12)
+    assert np.allclose([w for w in r.raw_weights], [weights[d] for d in r.dataset_ids], atol=1e-12)

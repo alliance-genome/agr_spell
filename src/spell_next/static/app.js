@@ -49,8 +49,11 @@ async function api(path, options) {
   const res = await fetch(path, options);
   const body = await res.json().catch(() => ({}));
   if (!res.ok) {
+    // FastAPI sends a string, {message}, or for invalid requests a list of {msg}; HTTP/2 has no status text.
     const detail = body.detail;
-    throw new Error(typeof detail === 'string' ? detail : (detail && detail.message) || res.statusText);
+    const text = typeof detail === 'string' ? detail
+      : Array.isArray(detail) ? detail.map((d) => d.msg).filter(Boolean).join('; ') : detail && detail.message;
+    throw new Error(text || res.statusText || `The server answered ${res.status}`);
   }
   return body;
 }
@@ -322,6 +325,11 @@ async function showSearch(query, filter = NO_FILTER) {
   let result;
   try {
     const names = query.split(/[\s,;]+/).filter(Boolean);
+    const max = CONFIG.max_query_genes || 200;
+    if (names.length > max) {
+      throw new Error(`SPELL searches up to ${max} genes at a time; this list has ${names.length}. ` +
+        'Please search with a shorter list');
+    }
     const lookup = await api(`api/genes/lookup?q=${encodeURIComponent(names.join(' '))}`);
     if (isFiltered(filter)) {
       let ids = null;
