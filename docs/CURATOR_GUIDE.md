@@ -4,7 +4,9 @@ How to add, change and remove datasets in SPELL (spell-next), and how to put the
 on the site. Written for SGD; WormBase works the same way with `wb` in place of `sgd`
 and `/srv/spell/wb` in place of `/srv/spell/sgd`.
 
-Site: https://spell.dev.yeastgenome.org/
+Sites: https://www.alliancegenome.org/spell/sgd/ and https://www.alliancegenome.org/spell/wb/
+(the Alliance server). A test copy runs on SGD's dev server (https://spell.dev.yeastgenome.org/);
+see [section 2](#2-logging-in-and-where-things-are).
 
 ## Contents
 
@@ -30,20 +32,31 @@ Every change follows the same four steps:
 4. **Check** the site. If something is wrong, `./spellctl rollback sgd` puts the previous
    version back immediately.
 
-Run `spellctl` from `~/spell-next/deploy`. Several changes can go into one rebuild.
+Run `spellctl` from the `deploy` folder of the server's checkout: `~/agr_spell/deploy` on the
+Alliance server, `~/spell-next/deploy` on the dev server (section 2). Several changes can go into
+one rebuild.
 
 ## 2. Logging in and where things are
 
-Log in with the instance's SSH key (ask Shuai for the key file and address):
+There are two servers. Each has its own copy of the data, so make changes on the one whose site you
+want to change; the live sites are on the Alliance server.
+
+| Server | Serves | Log in | `spellctl` folder |
+| --- | --- | --- | --- |
+| Alliance (live) | www.alliancegenome.org/spell/sgd/ and /spell/wb/ | Alliance VPN, then SSH | `~/agr_spell/deploy` |
+| SGD dev (test copy) | spell.dev.yeastgenome.org | SSH | `~/spell-next/deploy` |
+
+Ask Shuai for each server's address and SSH key file. On the Alliance server:
 
 ```bash
-ssh -i agr-sgd-dev-ec2.pem ubuntu@<instance>
-cd ~/spell-next/deploy
+ssh -i <key file> ubuntu@<address>      # connect to the Alliance VPN first
+cd ~/agr_spell/deploy
 ```
 
 To copy files from your computer to the server, use `scp` with the same key, e.g.
-`scp -i agr-sgd-dev-ec2.pem GSE123456.final.pcl ubuntu@<instance>:/srv/spell/sgd/raw/expression/`.
-Editors on the server: `emacs` or `nano`.
+`scp -i <key file> GSE123456.final.pcl ubuntu@<address>:/srv/spell/sgd/raw/expression/`.
+The data folders (`/srv/spell/sgd`, `/srv/spell/wb`) are the same on both servers.
+Editors on the server: `emacs`, `vi` or `nano`.
 
 Everything SPELL serves is built from the files in `/srv/spell/sgd/raw/`:
 
@@ -217,7 +230,7 @@ fewer than 5 conditions were retired this way.
 
 ## 6. Validate, rebuild, check, roll back
 
-Run these in `~/spell-next/deploy`:
+Run these in `~/agr_spell/deploy` (Alliance server) or `~/spell-next/deploy` (dev server):
 
 | Task | Command |
 | --- | --- |
@@ -308,11 +321,12 @@ a tab, its systematic name) before its expression values are used.
 | --- | --- |
 | Rebuild failed | `./spellctl rebuild-log sgd` shows why. The old build is still live. Fix and rebuild |
 | New build looks wrong | `./spellctl rollback sgd`, then investigate |
-| Site down or not responding | `./spellctl status sgd`; then `./spellctl restart sgd` (see `~/Restart_app.README`) |
+| Site down or not responding | `./spellctl status sgd`; then `./spellctl restart sgd` |
 | "A rebuild of sgd is already running" | Wait for it: `./spellctl rebuild-log sgd` |
 | Changes don't show on the site | Check the rebuild finished (`./spellctl status sgd`); reload with Cmd+Shift+R |
 
 Never run `git pull` or `./spellctl image` while a rebuild is running.
 
-More detail for server administration: `~/spell-next/deploy/README.md` and `~/Restart_app.README`.
+More detail for server administration: `deploy/README.md` in the same checkout (and, on the dev
+server, `~/Restart_app.README`).
 For anything else, contact Shuai.
