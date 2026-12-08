@@ -28,6 +28,12 @@ Compendium.from_spell_files('data/raw', faithful=True).save('data/compendium_fai
 
 ## Curator workflow
 
+**Curators working on the servers:** use `./spellctl <command> sgd` (or `wb`) from the checkout's
+`deploy` folder, which runs the commands below for you and fills in ROOT (`/srv/spell/sgd` or
+`/srv/spell/wb`). See the [curator guide](docs/CURATOR_GUIDE.md) for adding, editing and retiring
+datasets, rebuilding and rolling back. The rest of this section describes the underlying `spell`
+command, for running SPELL directly.
+
 Each instance lives in one directory (`ROOT`, or set `SPELL_ROOT`):
 
 ```
@@ -54,11 +60,9 @@ server keeps serving the build it started with until it is restarted.
 **Adding a dataset:** put the PCL file in `raw/expression/`, add `<new ID>\t<file>` to
 `raw/dataset_list.txt` (`spell validate` prints the next free ID), add a row to
 `raw/meta/datasets.tsv`, then `spell validate ROOT` and `spell rebuild ROOT`. No `.sinfo`
-file is needed. To remove a dataset, delete its line from `dataset_list.txt` and rebuild.
-
-Validation on the current SGD inputs: 0 errors, 265 warnings, including 99 datasets with
-fewer than 5 conditions (never searched, in old SPELL either), 56 where under half the
-rows match known genes, and 24 without metadata.
+file is needed. To remove a dataset, retire it: move its file, its `dataset_list.txt` line and
+its `datasets.tsv` row to `raw/retired/`, then rebuild (curator guide, section 5); moving them back
+restores it.
 
 ## Deployment
 
