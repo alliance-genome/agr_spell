@@ -134,13 +134,56 @@ function bar(text, fraction) {
     <i style="width:${(100 * Math.max(0, Math.min(1, fraction))).toFixed(1)}%"></i></div>`);
 }
 
+// Back to a search results page shows it as it was left (scroll position, GO tab, heatmap page) instead of
+// searching again, which takes several seconds for a long gene list. The last RESULT_PAGES pages are kept.
+const RESULT_PAGES = 3;
+const resultPages = new Map();      // page address -> { nodes, scroll }
+let shownResults = null;            // address of the results page on screen, and how far down it is scrolled
+let shownScroll = 0;
+window.addEventListener('scroll', () => {
+  if (shownResults === location.hash) shownScroll = window.scrollY;
+}, { passive: true });
+
+function keepResultsPage() {
+  if (!shownResults || shownResults === location.hash) return;
+  resultPages.delete(shownResults);
+  resultPages.set(shownResults, { nodes: [...app.childNodes], scroll: shownScroll });
+  while (resultPages.size > RESULT_PAGES) resultPages.delete(resultPages.keys().next().value);
+  shownResults = null;
+}
+
+function restoreResultsPage() {
+  const kept = resultPages.get(location.hash);
+  if (!kept) return false;
+  resultPages.delete(location.hash);
+  app.replaceChildren(...kept.nodes);
+  shownResults = location.hash;
+  shownScroll = kept.scroll;
+  window.scrollTo(0, kept.scroll);
+  return true;
+}
+
+// Recent search results (or searches still running), by request, so returning to one doesn't search again.
+const RECENT_SEARCHES = 10;
+const recentSearches = new Map();
+function recentSearch(key, run) {
+  if (!recentSearches.has(key)) {
+    const pending = run();
+    pending.catch(() => recentSearches.delete(key));
+    recentSearches.set(key, pending);
+    while (recentSearches.size > RECENT_SEARCHES) recentSearches.delete(recentSearches.keys().next().value);
+  }
+  return recentSearches.get(key);
+}
+
 function route() {
+  keepResultsPage();
   const [path, qs] = location.hash.slice(1).split('?');
   const [, view, arg] = path.split('/').map((p) => decodeURIComponent(p || ''));
   const params = new URLSearchParams(qs || '');
   const filter = { tags: (params.get('tags') || '').split('|').filter(Boolean), assay: params.get('assay') || '',
     find: params.get('find') || '' };
-  if (view === 'search' && arg) return showSearch(arg, filter);
+  if (view === 'search' && arg) return restoreResultsPage() || showSearch(arg, filter);
   if (view === 'dataset' && arg) return showDataset(Number(arg));
   if (view === 'datasets') return showDatasets(filter);
   if (view === 'expression' && arg) return showListing(arg, filter);
@@ -322,45 +365,57 @@ function showHome() {
 async function showSearch(query, filter = NO_FILTER) {
   document.getElementById('search-input').value = query;
   app.innerHTML = `<p class="loading">Searching for ${esc(query)}…</p>`;
+  const page = location.hash;
   let result;
   try {
-    const names = query.split(/[\s,;]+/).filter(Boolean);
-    const max = CONFIG.max_query_genes || 200;
-    if (names.length > max) {
-      throw new Error(`SPELL searches up to ${max} genes at a time; this list has ${names.length}. ` +
-        'Please search with a shorter list');
-    }
-    const lookup = await api(`api/genes/lookup?q=${encodeURIComponent(names.join(' '))}`);
-    if (isFiltered(filter)) {
-      let ids = null;
-      if (filter.find) {
-        ids = (await allDatasets()).filter((d) => datasetMatches(d, filter.find)).map((d) => d.id);
-        if (!ids.length) throw new Error(`No dataset matches “${filter.find}”`);
-      }
-      result = await api('api/search', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ genes: names, limit: 100, datasets: 100, tags: filter.tags,
-          assay: filter.assay || null, dataset_ids: ids }),
-      });
-      result.find = filter.find;
-    } else if (lookup.genes.length === 1) {
-      result = await api(`api/genes/${lookup.genes[0].id}/coexpression?limit=100&datasets=100`);
-      result.unknown = lookup.unknown;
-      result.ambiguous = lookup.ambiguous;
-    } else {
-      result = await api('api/search', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ genes: names, limit: 100, datasets: 100 }),
-      });
-    }
+    result = await recentSearch(JSON.stringify([query, filter]), () => runSearch(query, filter));
   } catch (err) {
+    if (location.hash !== page) return;
     app.innerHTML = `<p class="notice">${esc(err.message)}${isFiltered(filter) ?
       `. <a href="${searchHash(query)}">Search all datasets</a>` : ''}</p>`;
     return;
   }
+  if (location.hash !== page) return;           // the user went elsewhere while it searched
   renderResults(result, query);
+  shownResults = page;
+  shownScroll = 0;
+}
+
+// The search behind a results page: a precomputed single-gene result where there is one, otherwise a live search.
+async function runSearch(query, filter) {
+  const names = query.split(/[\s,;]+/).filter(Boolean);
+  const max = CONFIG.max_query_genes || 200;
+  if (names.length > max) {
+    throw new Error(`SPELL searches up to ${max} genes at a time; this list has ${names.length}. ` +
+      'Please search with a shorter list');
+  }
+  const lookup = await api(`api/genes/lookup?q=${encodeURIComponent(names.join(' '))}`);
+  if (isFiltered(filter)) {
+    let ids = null;
+    if (filter.find) {
+      ids = (await allDatasets()).filter((d) => datasetMatches(d, filter.find)).map((d) => d.id);
+      if (!ids.length) throw new Error(`No dataset matches “${filter.find}”`);
+    }
+    const result = await api('api/search', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ genes: names, limit: 100, datasets: 100, tags: filter.tags,
+        assay: filter.assay || null, dataset_ids: ids }),
+    });
+    result.find = filter.find;
+    return result;
+  }
+  if (lookup.genes.length === 1) {
+    const result = await api(`api/genes/${lookup.genes[0].id}/coexpression?limit=100&datasets=100`);
+    result.unknown = lookup.unknown;
+    result.ambiguous = lookup.ambiguous;
+    return result;
+  }
+  return api('api/search', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ genes: names, limit: 100, datasets: 100 }),
+  });
 }
 
 function renderResults(r, query) {
@@ -447,11 +502,13 @@ function renderResults(r, query) {
     ['rank', 'id', 'title', 'first_author', 'year', 'geo_id', 'pubmed_id', 'num_conds', 'assay', 'species', 'weight']);
 
   const hitIds = r.genes.slice(0, GO_GENES).map((g) => g.id);
-  document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => {
-    document.querySelectorAll('.tabs button').forEach((x) => x.setAttribute('aria-selected', x === b));
-    showEnrichment(hitIds, b.dataset.aspect, r.query);
+  const goBox = document.getElementById('go-results');
+  const tabs = app.querySelectorAll('.tabs button');
+  tabs.forEach((b) => b.addEventListener('click', () => {
+    tabs.forEach((x) => x.setAttribute('aria-selected', x === b));
+    showEnrichment(goBox, hitIds, b.dataset.aspect, r.query);
   }));
-  showEnrichment(hitIds, 'P', r.query);
+  showEnrichment(goBox, hitIds, 'P', r.query);
 
   tagFilter(resultFilter(r), (f) => searchHash(query, f));
 
@@ -536,9 +593,10 @@ function heatmapPager(box, datasets, genes, nQuery) {
   show();
 }
 
-async function showEnrichment(geneIds, aspect, queryGenes) {
-  const box = document.getElementById('go-results');
+// Works on its own box, not by element ID: the answer may arrive while the page is off screen (kept for Back).
+async function showEnrichment(box, geneIds, aspect, queryGenes) {
   box.innerHTML = '<p class="loading">Calculating enrichment…</p>';
+  box.dataset.aspect = aspect;
   let e;
   try {
     e = await api('api/go-enrichment', {
@@ -547,9 +605,10 @@ async function showEnrichment(geneIds, aspect, queryGenes) {
       body: JSON.stringify({ gene_ids: geneIds, aspect, max_results: 100 }),
     });
   } catch (err) {
-    box.innerHTML = `<p class="notice">${esc(err.message)}</p>`;
+    if (box.dataset.aspect === aspect) box.innerHTML = `<p class="notice">${esc(err.message)}</p>`;
     return;
   }
+  if (box.dataset.aspect !== aspect) return;        // another tab was picked meanwhile
   const sig = e.terms.filter((t) => t.fdr < 0.05);
   const p = (v) => (v < 1e-3 ? v.toExponential(1) : v.toFixed(3));
   const source = `GO ${esc(e.versions.go_ontology || '')}, ${esc(MOD())} annotations
@@ -560,10 +619,10 @@ async function showEnrichment(geneIds, aspect, queryGenes) {
     return;
   }
   const quickGO = (id) => `https://www.ebi.ac.uk/QuickGO/term/${encodeURIComponent(id)}`;
-  box.innerHTML = `<h2 class="csv-row"></h2><div id="go-grid"></div>
+  box.innerHTML = `<h2 class="csv-row"></h2><div class="go-grid"></div>
     <p class="sub">Hypergeometric test, Bonferroni-corrected p and Benjamini-Hochberg FDR. Terms with the same
       genes from the list as a higher-ranked term are listed under it ("also"). ${source}</p>`;
-  const goGrid = makeGrid(document.getElementById('go-grid'), [
+  const goGrid = makeGrid(box.querySelector('.go-grid'), [
     { headerName: 'GO ID', field: 'term_id', hide: true },
     { headerName: 'p', field: 'p_value', hide: true },
     { headerName: 'Also (same list genes)', field: 'also', hide: true },
