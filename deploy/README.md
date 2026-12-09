@@ -124,7 +124,8 @@ All of a MOD's inputs live under `/srv/spell/<mod>/raw/` (SGD shown; use `wb` fo
    metadata (validate warns).
 
 4. **Validate** (changes nothing): `./spellctl validate sgd`. It checks the PCL format,
-   unknown genes, duplicate IDs and missing metadata; fix errors before continuing.
+   unknown genes, duplicate IDs, missing metadata and `datasets.tsv` rows whose columns
+   don't line up; fix errors before continuing.
 
 5. **Rebuild**: `./spellctl rebuild sgd`, then `./spellctl rebuild-log sgd` or
    `./spellctl status sgd` to follow it (see below).

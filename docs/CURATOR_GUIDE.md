@@ -195,6 +195,11 @@ prints the next free ID) and a row in `datasets.tsv`.
   on the Datasets page marked "display only", with their metadata and links, and are never searched.
 - **Editing in Excel**: save as "Tab delimited text" and keep the header row. Avoid line breaks
   inside cells.
+- **Editing in a text editor** (emacs, vi, nano): separate the columns with exactly one tab, and leave an
+  empty cell as nothing between two tabs. Every row needs as many columns as the header, so each value
+  lands under its heading (one stray tab moves `value_type` into `channels`, for example).
+  `./spellctl validate sgd` names any row that doesn't line up: one with too many columns stops the
+  rebuild. To add new datasets, `./spellctl add-datasets` (section 3) writes the rows for you.
 - **If the metadata comes from the SGD database**, replace `datasets.tsv` with the new export
   (same columns), and make any one-off fixes in the database too, or the next export will undo
   them.
@@ -272,6 +277,7 @@ After a rebuild, check:
 | `cannot be read: ...` | Usually a row with more values than there are column names |
 | `no rows match a gene in gene_list.txt` | Wrong first column (not systematic names), or wrong organism |
 | `no numeric values` | Empty or non-numeric file |
+| `line N (file) has N columns but the header has N` | A stray tab in that `datasets.tsv` row; remove it |
 
 **Warnings** don't stop a rebuild. Ones to act on:
 
@@ -284,6 +290,7 @@ After a rebuild, check:
 | `N datasets have no assay` | Fill in `assay` |
 | `assay 'X' is not one of microarray, RNA-seq` | Typo in `assay` |
 | `N datasets have no metadata title` | Add the row or title in `datasets.tsv` |
+| `N rows have fewer columns than the header` | A tab may be missing in those `datasets.tsv` rows |
 | `N metadata rows name files not in dataset_list.txt` | Leftover rows, or a file name mismatch |
 | `tag 'X' is not in the keyword list` | Typo in `tags`, or add the keyword to `keywords.csv` |
 | `N keywords have no category` | Fill in `category` in `keywords.csv` |

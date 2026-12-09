@@ -133,6 +133,21 @@ def test_validate_flags_unknown_assays(root, capsys):
     assert 'is not one of' not in capsys.readouterr().out
 
 
+def test_validate_checks_metadata_columns(root, capsys):
+    """A stray tab (more columns than the header) stops the rebuild; a row with fewer columns is a warning."""
+    assert run('validate', root, '--workers', '2') == 0
+    assert 'columns' not in capsys.readouterr().out
+    tsv = root / 'raw' / 'meta' / 'datasets.tsv'
+    good = tsv.read_text()
+    tsv.write_text(good.replace('\tRNA-seq\tlog2 TPM', '\tRNA-seq\t\tlog2 TPM\t', 1))
+    assert run('validate', root, '--workers', '2') == 1
+    out = capsys.readouterr().out
+    assert 'line 2 (A_set0.pcl) has 10 columns but the header has 8: remove the extra tab(s)' in out
+    tsv.write_text(good.replace('\tmicroarray\t\n', '\tmicroarray\n', 1))
+    assert run('validate', root, '--workers', '2') == 0
+    assert '1 rows have fewer columns than the header (8)' in capsys.readouterr().out
+
+
 def test_rebuild_add_dataset_rollback_and_prune(root, capsys):
     restart_marker = root / 'restarted'
     assert run('rebuild', root, '--workers', '2', '--restart-cmd', 'touch %s' % restart_marker) == 0

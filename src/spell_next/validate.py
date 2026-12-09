@@ -3,8 +3,10 @@
 Errors stop a rebuild (missing or unreadable files, duplicate IDs, datasets with no
 recognised genes); warnings are reported but do not (few conditions, low gene-name
 match, odd value scale, missing metadata, unknown assay, RNA-seq values that are not
-log-scale).
+log-scale). A metadata row with more columns than the header (a stray tab) is an error; one
+with fewer is a warning.
 """
+import csv
 import os
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, field
@@ -230,6 +232,31 @@ def _check_assays(report, cfg, meta, filenames):
                    % (len(no_type), ', '.join(no_type[:3]), ' …' if len(no_type) > 3 else ''))
 
 
+def _check_table_columns(report, raw_dir, cfg):
+    """Each datasets.tsv row should have as many cells as the header. A stray tab moves the values after it
+    into the wrong columns (e.g. value_type into channels), so the site would show them wrongly."""
+    path = modconfig.path(raw_dir, cfg['datasets']['metadata'])
+    if cfg['datasets']['format'] == 'spell_dump' or not path or not os.path.exists(path):
+        return
+    where, short = cfg['datasets']['metadata'], []
+    with open(path, newline='', errors='replace') as fh:
+        reader = csv.reader(fh, delimiter='\t')
+        n = len(next(reader, []))
+        for row in reader:
+            if not any(c.strip() for c in row) or len(row) == n:
+                continue
+            label = 'line %d (%s)' % (reader.line_num, row[0].strip() or 'no filename')
+            if len(row) > n:
+                report.add('error', where, '%s has %d columns but the header has %d: remove the extra tab(s) so '
+                           'each value is under its heading' % (label, len(row), n))
+            else:
+                short.append(label)
+    if short:
+        report.add('warning', where, '%d rows have fewer columns than the header (%d); if a tab is missing, the '
+                   'values after it are in the wrong columns: %s%s'
+                   % (len(short), n, ', '.join(short[:3]), ' …' if len(short) > 3 else ''))
+
+
 def _check_metadata(report, raw_dir, cfg, gene_names, filenames):
     from spell_next.build import read_dataset_info, read_gene_info   # avoids a circular import
 
@@ -241,6 +268,7 @@ def _check_metadata(report, raw_dir, cfg, gene_names, filenames):
         if unknown:
             report.add('warning', cfg['genes']['file'], '%d of %d genes in gene_list.txt have no entry'
                        % (unknown, len(gene_names)))
+    _check_table_columns(report, raw_dir, cfg)
     meta = read_dataset_info(raw_dir, cfg)
     missing = [f for f in filenames if not (meta.get(f) or {}).get('title')]
     if missing:
