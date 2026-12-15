@@ -89,6 +89,8 @@ def test_dataset_detail_and_expression(client):
 def test_front_end_is_served(client):
     assert 'SPELL' in client.get('/').text
     assert client.get('/static/app.js').status_code == 200
+    assert 'src="static/analytics.js"' in client.get('/').text
+    assert 'G-H3F65KGJDR' in client.get('/static/analytics.js').text     # Alliance GA4, www only
 
 
 
