@@ -11,11 +11,19 @@
 # proxy): it listens on port 80 and picks the app from the hostname (nginx/spell.conf), so the
 # apps' own ports stay on localhost.
 
+# Container logs (docker logs): at most 3 files of 10 MB each, so the nginx access log cannot fill the disk
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 x-spell: &spell
   image: spell-next:${SPELL_IMAGE_TAG:-latest}
   build:
     context: ..
   restart: unless-stopped
+  logging: *logging
   user: "${SPELL_UID:-1000}:${SPELL_GID:-1000}"
   deploy:
     resources:
@@ -46,6 +54,7 @@ services:
     container_name: spell-proxy
     profiles: ["proxy"]
     restart: unless-stopped
+    logging: *logging
     ports:
       - "${SPELL_PROXY_BIND:-0.0.0.0}:${SPELL_PROXY_PORT:-80}:80"
     volumes:
